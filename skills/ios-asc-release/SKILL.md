@@ -150,6 +150,10 @@ This installs:
   4. `asc versions set-phased-release --state ACTIVE` turns on 7-day phased rollout.
   5. `asc versions submit-for-review` submits the app to App Store Review.
   6. Automatically verifies/creates the Git release tag (`vX.Y.Z`) on the released commit and publishes an official GitHub Release with the release notes.
+  7. **Bumps `develop` to the next version**: runs `agvtool new-marketing-version` on a `chore/bump-version-<next>` branch and opens a PR into `develop`, so the next TestFlight builds don't reuse the version now in review/live. The next version defaults to a minor bump (`1.2.0` → `1.3.0`); pass the optional `next_version` dispatch input to override (e.g. `2.0.0`). The step is idempotent: it skips if `develop` is already at or past the next version. It opens a PR (not a direct push) so branch protection on `develop` is respected — merge it before the next internal build.
+
+> [!NOTE]
+> The version bump relies on `agvtool` marketing-version support (set **Versioning System** = `Apple Generic` and keep `MARKETING_VERSION` in the Xcode project, not hard-coded in `Info.plist`). When releasing from a `release/*` branch, the bump still targets `develop`.
 
 ---
 

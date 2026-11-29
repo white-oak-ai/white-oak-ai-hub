@@ -16,9 +16,13 @@ on:
         description: "App Store What's New release notes"
         required: false
         default: "Bug fixes and performance improvements."
+      next_version:
+        description: "Next dev version for develop (e.g. 1.3.0). Blank = bump minor of the released version."
+        required: false
 
 permissions:
   contents: write
+  pull-requests: write
 
 env:
   APP_ID: "${{ vars.ASC_APP_APPLE_ID }}"
@@ -113,3 +117,50 @@ jobs:
               --title "Release $TAG_NAME (Build ${{ steps.vars.outputs.BUILD }})" \
               --notes "${{ steps.vars.outputs.NOTES }}" || true
           fi
+
+      # Keep develop one version ahead of what just shipped, so the next
+      # TestFlight builds from develop carry the upcoming marketing version
+      # (and never reuse the version that is now in App Store review/live).
+      - name: Bump develop to Next Version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASED: ${{ steps.vars.outputs.VERSION }}
+          NEXT_OVERRIDE: ${{ github.event.inputs.next_version }}
+        run: |
+          set -euo pipefail
+
+          # Next version: explicit override, else bump minor and reset patch.
+          if [ -n "$NEXT_OVERRIDE" ]; then
+            NEXT="$NEXT_OVERRIDE"
+          else
+            IFS=. read -r MAJOR MINOR _PATCH <<< "$RELEASED"
+            NEXT="${MAJOR}.$((MINOR + 1)).0"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin develop
+          git checkout -B develop origin/develop
+
+          # Idempotent: skip if develop is already at or past the next version
+          # (e.g. a re-run, or develop was bumped manually).
+          CURRENT=$(agvtool what-marketing-version -terse1 | head -n 1)
+          HIGHEST=$(printf '%s\n%s\n' "$CURRENT" "$NEXT" | sort -V | tail -n 1)
+          if [ "$CURRENT" = "$HIGHEST" ]; then
+            echo "develop is already at $CURRENT (>= $NEXT). Nothing to bump."
+            exit 0
+          fi
+
+          BRANCH="chore/bump-version-$NEXT"
+          git checkout -b "$BRANCH"
+          agvtool new-marketing-version "$NEXT"
+          git commit -am "chore: bump version to $NEXT after $RELEASED release"
+          git push origin "$BRANCH"
+
+          # Open a PR rather than pushing to develop directly, so branch
+          # protection on develop is respected.
+          gh pr create \
+            --base develop \
+            --head "$BRANCH" \
+            --title "chore: bump version to $NEXT" \
+            --body "Automated post-release bump after shipping $RELEASED. Develop builds will now report $NEXT."
