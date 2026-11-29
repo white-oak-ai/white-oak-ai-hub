@@ -77,6 +77,22 @@ does the fixes, and the reviewer checks them on the next round.
   `gh api repos/<owner>/<repo>/pulls -f title="<title>" -f head=<branch> -f base=<default> -F body=@<file>`.
   Use a clear, imperative title. Add `-F draft=true` only if the user asked for a draft.
 
+## 2b. Turn on auto-fix (always)
+
+Every time this skill runs, whether it opened the PR or picked up an existing one, turn on
+auto-fix for it. Don't ask first, and don't skip it for drafts or small PRs.
+
+- If `mcp__claude-code-remote__subscribe_pr_activity` (or `mcp__github__subscribe_pr_activity`)
+  is available, call it with the PR's `owner`, `repo` and `pullNumber`. It's safe to call
+  again on a PR that's already subscribed. Tell the user you're watching the PR.
+- From then on, CI failures, review comments and human comments on the PR arrive as events.
+  Handle them the same way as steps 5 and 7: fix what's right, push back with a reason when
+  it's not, never force-push, never skip or disable a test to get green.
+- If the tool isn't available (for example, outside a cloud session), say so in the step 8
+  report so the user knows auto-fix wasn't on, and carry on.
+- Stop watching (`unsubscribe_pr_activity`) only when the PR is merged or closed, or the
+  user asks you to stop.
+
 ## 3. Review round N (start at N = 1)
 
 **Record the commit being reviewed.** Before each round, make sure everything is pushed,
@@ -280,6 +296,7 @@ Give the user:
 - who reviewed, and any fallback that happened with the reason (for example "Gemini CLI
   wasn't signed in, so Claude Opus reviewed"). If it came down to a self-review, say so
   first: the PR still needs an independent review, so it wasn't merged.
+- whether auto-fix is on for the PR (step 2b), or why it couldn't be turned on
 - the CI result, or that the repo has no CI
 - what was fixed (a short list, not every nit)
 - anything left open: pushed-back comments with your reason, blockers that remain after
