@@ -166,6 +166,11 @@ white-oak-ai-hub/
 ├── mcp/                    # MCP server configs
 ├── docs/                   # guides and notes
 ├── templates/
+│   ├── agents-template/
+│   │   ├── AGENTS.md       # copy into a repo root as the single source of truth
+│   │   ├── CLAUDE.md       # imports @./AGENTS.md for Claude Code
+│   │   └── .gemini/
+│   │       └── settings.json # points Gemini CLI at AGENTS.md
 │   └── skill-template/
 │       └── SKILL.md        # copy this to start a new skill
 └── scripts/
