@@ -1,11 +1,11 @@
 ---
 name: ios-asc-release
-description: Set up, scaffold, and automate iOS app release pipelines using Apple's App Store Connect (asc) CLI and GitHub Actions. Covers internal TestFlight testing, external beta testing, and final App Store production releases with automated code signing, build promotion, and version management. Use when configuring iOS CI/CD, releasing iOS apps, setting up TestFlight groups, or automating App Store submissions.
+description: Set up, scaffold, and automate iOS app release pipelines using Apple's App Store Connect (asc) CLI on GitHub Actions and Forgejo Actions. Covers internal TestFlight testing, external beta testing, and final App Store production releases with automated code signing, build promotion, git tagging, and version management. Use when configuring iOS CI/CD, releasing iOS apps, setting up TestFlight groups, or automating App Store submissions.
 ---
 
 # iOS App Store Connect Release Pipeline (`ios-asc-release`)
 
-This skill guides you through setting up and operating a secure, automated iOS release pipeline using GitHub Actions and Apple's **App Store Connect (`asc`) CLI**. It implements a single-binary build-and-promote model across three release tiers:
+This skill guides you through setting up and operating a secure, automated iOS release pipeline using **GitHub Actions** or **Forgejo Actions** and Apple's **App Store Connect (`asc`) CLI**. It implements a single-binary build-and-promote model across three release tiers:
 1. **Internal Testers**: Instant distribution to team members without Apple review.
 2. **External Testers**: Public/beta distribution with release notes and TestFlight Beta Review.
 3. **App Store Production**: Production submission with optional 7-day phased rollouts.
@@ -48,16 +48,19 @@ If setting up a new or existing iOS project, run the scaffolding script or copy 
 ```bash
 <skill-dir>/scripts/scaffold-ios-release.sh \
   --target "/path/to/ios/repo" \
+  --platform both \
   --app-id "<Apple-App-ID>" \
   --bundle-id "com.example.app" \
   --scheme "MyApp" \
   --profile "MyApp AppStore"
 ```
 
+Use `--platform github` (default), `--platform forgejo` (writes to `.forgejo/workflows/`), or `--platform both`. Note that Forgejo Actions can also read `.github/workflows/` directly if configured to do so.
+
 This installs:
-- `.github/workflows/testflight-internal.yml`: Build, archive, sign, upload, and distribute to internal testers.
+- `.github/workflows/testflight-internal.yml` (and/or `.forgejo/workflows/`): Build, archive, sign, upload, and distribute to internal testers.
 - `.github/workflows/testflight-external.yml`: Promote build to external testers and trigger TestFlight Beta Review.
-- `.github/workflows/appstore-release.yml`: Attach build to an App Store version, configure phased rollout, and submit for review.
+- `.github/workflows/appstore-release.yml`: Attach build to an App Store version, configure phased rollout, submit for review, tag the release commit, and create a GitHub or Forgejo Release.
 - `ci/ExportOptions.plist`: Non-interactive archive export configuration.
 - `ci/setup-signing.sh`: Headless temporary keychain creation and profile installer for macOS runners.
 
@@ -82,7 +85,7 @@ This installs:
    base64 -i AppStoreProfile.mobileprovision -o profile.txt
    ```
 
-3. **Add Secrets in GitHub** (`Settings` > `Secrets and variables` > `Actions`):
+3. **Add Secrets in GitHub or Forgejo** (`Settings` > `Secrets and variables` > `Actions`):
    - `ASC_KEY_ID`: 10-character Key ID
    - `ASC_ISSUER_ID`: Issuer UUID
    - `ASC_KEY_P8_BASE64`: Content of `p8.txt`
@@ -90,8 +93,9 @@ This installs:
    - `APPLE_CERTIFICATE_PASSWORD`: Password protecting the `.p12`
    - `PROVISIONING_PROFILE_BASE64`: Content of `profile.txt`
 
-4. **Add Repository Variable**:
+4. **Add Repository Variables** (or Secrets if your Forgejo version lacks Variables):
    - `ASC_APP_APPLE_ID`: Numeric Apple ID of the application (found in App Store Connect URL or App Information).
+   - `MACOS_RUNNER` *(optional)*: Runner label for macOS jobs (defaults to `macos-14` when unset; set this on Forgejo to match your self-hosted macOS runner label, e.g. `macos`).
 
 ---
 
@@ -149,8 +153,8 @@ This installs:
   3. `asc versions attach-build` attaches the specified build.
   4. `asc versions set-phased-release --state ACTIVE` turns on 7-day phased rollout.
   5. `asc versions submit-for-review` submits the app to App Store Review.
-  6. Automatically verifies/creates the Git release tag (`vX.Y.Z`) on the released commit and publishes an official GitHub Release with the release notes.
-  7. **Bumps `develop` to the next version**: runs `agvtool new-marketing-version` on a `chore/bump-version-<next>` branch and opens a PR into `develop`, so the next TestFlight builds don't reuse the version now in review/live. The next version defaults to a minor bump (`1.2.0` → `1.3.0`); pass the optional `next_version` dispatch input to override (e.g. `2.0.0`). The step is idempotent: it skips if `develop` is already at or past the next version. It opens a PR (not a direct push) so branch protection on `develop` is respected — merge it before the next internal build.
+  6. Automatically verifies/creates the Git release tag (`vX.Y.Z`) on the released commit and publishes a Release using `gh release create` on GitHub or the Forgejo Releases API (`/api/v1/repos/{owner}/{repo}/releases`) when running on Forgejo.
+  7. **Bumps `develop` to the next version**: runs `agvtool new-marketing-version` on a `chore/bump-version-<next>` branch and opens a PR into `develop` (via `gh pr create` on GitHub or the Forgejo Pull Requests API on Forgejo), so the next TestFlight builds don't reuse the version now in review/live. The next version defaults to a minor bump (`1.2.0` → `1.3.0`); pass the optional `next_version` dispatch input to override (e.g. `2.0.0`). The step is idempotent: it skips if `develop` is already at or past the next version. It opens a PR (not a direct push) so branch protection on `develop` is respected — merge it before the next internal build.
 
 > [!NOTE]
 > The version bump relies on `agvtool` marketing-version support (set **Versioning System** = `Apple Generic` and keep `MARKETING_VERSION` in the Xcode project, not hard-coded in `Info.plist`). When releasing from a `release/*` branch, the bump still targets `develop`.
@@ -171,8 +175,8 @@ This installs:
 
 ## References & Assets
 
-- [App Store Connect CLI Command Reference](file:///home/rickyjonesus/Development/white-oak-ai-hub/skills/ios-asc-release/references/asc-cli-reference.md)
-- [Code Signing & Keychain Guide](file:///home/rickyjonesus/Development/white-oak-ai-hub/skills/ios-asc-release/references/signing-guide.md)
-- [Scaffolding Script](file:///home/rickyjonesus/Development/white-oak-ai-hub/skills/ios-asc-release/scripts/scaffold-ios-release.sh)
-- [ExportOptions.plist Template](file:///home/rickyjonesus/Development/white-oak-ai-hub/skills/ios-asc-release/assets/ExportOptions.plist)
-- [Keychain Setup Script](file:///home/rickyjonesus/Development/white-oak-ai-hub/skills/ios-asc-release/assets/setup-signing.sh)
+- [App Store Connect CLI Command Reference](references/asc-cli-reference.md)
+- [Code Signing & Keychain Guide](references/signing-guide.md)
+- [Scaffolding Script](scripts/scaffold-ios-release.sh)
+- [ExportOptions.plist Template](assets/ExportOptions.plist)
+- [Keychain Setup Script](assets/setup-signing.sh)

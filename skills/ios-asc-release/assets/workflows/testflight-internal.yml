@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
 
 env:
-  APP_ID: "${{ vars.ASC_APP_APPLE_ID }}"
+  APP_ID: "${{ vars.ASC_APP_APPLE_ID || secrets.ASC_APP_APPLE_ID }}"
   SCHEME: "MyApp"
   BUNDLE_ID: "com.yourcompany.myapp"
 
 jobs:
   build-and-upload:
-    runs-on: macos-14
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-14' }}
     timeout-minutes: 60
     steps:
       - name: Checkout Code
