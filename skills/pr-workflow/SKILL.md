@@ -287,11 +287,27 @@ through its own approved run: retarget this one
 review round and CI wait on the retargeted PR, since its diff may have changed, before
 merging. Otherwise leave it open and report.
 
+### Clean up the local branch after merge
+
+- Once GitHub confirms the PR merged into the repository's default branch, fetch
+  the default branch from the remote for the target repository. Switch the local
+  checkout to the default branch (such as `dev`) and fast-forward it to the fetched
+  branch. Create a local tracking branch if needed. If switching or fast-forwarding
+  fails, preserve local changes and commits and report the blocker.
+- After updating the default branch, delete the local PR branch with `git branch -d`
+  if its tip is an ancestor of the fetched default branch. For squash or rebase
+  merges, `git branch -D` is allowed only if the local tip still matches the PR's
+  merged head SHA and the fetched default branch contains GitHub's merge commit.
+  Keep the branch if it has additional local commits or is checked out in another
+  worktree. This cleanup applies only to the local branch.
+
 ## 8. Report back
 
 Give the user:
 
 - the PR link, and whether it was **merged** (with the merge commit) or left open, and why
+- after a merge, which branch is checked out locally and whether the local PR branch
+  was removed or still needs cleanup
 - how many review rounds ran and the final verdict
 - who reviewed, and any fallback that happened with the reason (for example "Gemini CLI
   wasn't signed in, so Claude Opus reviewed"). If it came down to a self-review, say so
