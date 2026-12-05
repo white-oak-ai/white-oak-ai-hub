@@ -25,16 +25,17 @@ permissions:
   pull-requests: write
 
 env:
-  APP_ID: "${{ vars.ASC_APP_APPLE_ID }}"
+  APP_ID: "${{ vars.ASC_APP_APPLE_ID || secrets.ASC_APP_APPLE_ID }}"
 
 jobs:
   release-appstore:
-    runs-on: macos-14
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-14' }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup App Store Connect Auth
         run: |
@@ -98,24 +99,41 @@ jobs:
             --app "${{ env.APP_ID }}" \
             --version "${{ steps.vars.outputs.VERSION }}"
 
-      - name: Tag Release Commit & Create GitHub Release
+      - name: Tag Release Commit & Create Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG_NAME="v${{ steps.vars.outputs.VERSION }}"
+          RELEASE_TITLE="Release $TAG_NAME (Build ${{ steps.vars.outputs.BUILD }})"
+          RELEASE_NOTES="${{ steps.vars.outputs.NOTES }}"
+
           if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
             echo "Tag $TAG_NAME already exists in git."
           else
             echo "==> Creating and pushing git tag $TAG_NAME..."
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG_NAME" -m "Release $TAG_NAME (Build ${{ steps.vars.outputs.BUILD }})"
+            git config user.name "ci-release[bot]"
+            git config user.email "ci-release[bot]@users.noreply.github.com"
+            git tag -a "$TAG_NAME" -m "$RELEASE_TITLE"
             git push origin "$TAG_NAME"
 
-            echo "==> Creating GitHub Release..."
-            gh release create "$TAG_NAME" \
-              --title "Release $TAG_NAME (Build ${{ steps.vars.outputs.BUILD }})" \
-              --notes "${{ steps.vars.outputs.NOTES }}" || true
+            if [ "${{ github.server_url }}" = "https://github.com" ]; then
+              echo "==> Creating GitHub Release..."
+              gh release create "$TAG_NAME" \
+                --title "$RELEASE_TITLE" \
+                --notes "$RELEASE_NOTES" || true
+            else
+              echo "==> Creating Forgejo Release..."
+              PAYLOAD=$(jq -n \
+                --arg tag "$TAG_NAME" \
+                --arg name "$RELEASE_TITLE" \
+                --arg body "$RELEASE_NOTES" \
+                '{tag_name: $tag, name: $name, body: $body}')
+              curl -fsSL -X POST \
+                -H "Authorization: token ${GH_TOKEN}" \
+                -H "Content-Type: application/json" \
+                -d "$PAYLOAD" \
+                "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/releases" || true
+            fi
           fi
 
       # Keep develop one version ahead of what just shipped, so the next
@@ -137,8 +155,8 @@ jobs:
             NEXT="${MAJOR}.$((MINOR + 1)).0"
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "ci-release[bot]"
+          git config user.email "ci-release[bot]@users.noreply.github.com"
           git fetch origin develop
           git checkout -B develop origin/develop
 
@@ -157,10 +175,27 @@ jobs:
           git commit -am "chore: bump version to $NEXT after $RELEASED release"
           git push origin "$BRANCH"
 
+          PR_TITLE="chore: bump version to $NEXT"
+          PR_BODY="Automated post-release bump after shipping $RELEASED. Develop builds will now report $NEXT."
+
           # Open a PR rather than pushing to develop directly, so branch
           # protection on develop is respected.
-          gh pr create \
-            --base develop \
-            --head "$BRANCH" \
-            --title "chore: bump version to $NEXT" \
-            --body "Automated post-release bump after shipping $RELEASED. Develop builds will now report $NEXT."
+          if [ "${{ github.server_url }}" = "https://github.com" ]; then
+            gh pr create \
+              --base develop \
+              --head "$BRANCH" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          else
+            PR_PAYLOAD=$(jq -n \
+              --arg base "develop" \
+              --arg head "$BRANCH" \
+              --arg title "$PR_TITLE" \
+              --arg body "$PR_BODY" \
+              '{base: $base, head: $head, title: $title, body: $body}')
+            curl -fsSL -X POST \
+              -H "Authorization: token ${GH_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$PR_PAYLOAD" \
+              "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/pulls"
+          fi
