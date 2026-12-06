@@ -19,6 +19,7 @@ This skill guides you through setting up and operating a secure, automated iOS r
 - User wants to submit iOS builds to the App Store using GitHub Actions and the `asc` CLI.
 - User needs to configure headless code signing (certificates & provisioning profiles) in GitHub Actions.
 - User asks how to structure branches, build numbers, and promotion workflows for iOS apps.
+- User asks which version is live, in external testing or in internal testing, or where a fix should go.
 
 ---
 
@@ -124,6 +125,7 @@ This installs:
   5. `asc builds wait-for-processing` polls until Apple validates the build.
   6. `asc testflight groups add-build --group "App Store Connect Users"` assigns it.
 - **Availability**: Available to team members in ~5–15 minutes without review.
+- **Channel table**: when `develop` starts a new marketing version, update its row (see Step 4).
 
 #### 2. External Testing (Public Beta)
 - **Trigger**: Run workflow `.github/workflows/testflight-external.yml` via GitHub Actions UI (`workflow_dispatch`).
@@ -136,6 +138,7 @@ This installs:
   2. `asc testflight groups add-build` adds the build to the external group.
   3. `asc testflight beta-reviews submit` submits the build to Apple TestFlight Beta Review.
 - **Availability**: Once Apple approves the beta review (typically within 24 hours), testers receive notifications.
+- **Channel table**: when external testers move to a new marketing version, update the External TestFlight row (see Step 4).
 
 #### 3. App Store Production Release
 - **Trigger**: Push a semantic git tag (e.g. `git tag v1.2.0 && git push origin v1.2.0`) or run via `workflow_dispatch`.
@@ -152,8 +155,44 @@ This installs:
   6. Automatically verifies/creates the Git release tag (`vX.Y.Z`) on the released commit and publishes an official GitHub Release with the release notes.
   7. **Bumps `develop` to the next version**: runs `agvtool new-marketing-version` on a `chore/bump-version-<next>` branch and opens a PR into `develop`, so the next TestFlight builds don't reuse the version now in review/live. The next version defaults to a minor bump (`1.2.0` → `1.3.0`); pass the optional `next_version` dispatch input to override (e.g. `2.0.0`). The step is idempotent: it skips if `develop` is already at or past the next version. It opens a PR (not a direct push) so branch protection on `develop` is respected — merge it before the next internal build.
 
+- **Channel table**: once Apple approves the version and it goes live, update the App Store row; the version bump in item 7 also changes the Internal TestFlight row (see Step 4).
+
 > [!NOTE]
 > The version bump relies on `agvtool` marketing-version support (set **Versioning System** = `Apple Generic` and keep `MARKETING_VERSION` in the Xcode project, not hard-coded in `Info.plist`). When releasing from a `release/*` branch, the bump still targets `develop`.
+
+---
+
+### Step 4: Record Which Version Each Channel Carries
+
+The marketing version is set per branch, and build numbers change with every build, so neither tells you which version testers and customers have. Keep a short table in the app repo's agent instructions (`AGENTS.md`, or `CLAUDE.md` if the repo only has that) under its branches and releases section, so every agent session and teammate can see which version each channel is on:
+
+```markdown
+- What each channel carries (update this when the external branch moves to a new version,
+  a version is approved and goes live, or `develop` starts a new one; each branch's
+  `MARKETING_VERSION` should match):
+
+  | Channel | Source | Version |
+  |---|---|---|
+  | App Store (live) | approved in App Store Connect | 1.2 |
+  | External TestFlight | `main` (or `release/*`) | 1.3 |
+  | Internal TestFlight | `develop` | 2.0 |
+
+  A fix meant for external testers or the next App Store release goes to the external
+  branch only when the owner asks (cherry-pick it onto a branch from there and open a PR
+  to it); otherwise it ships with `develop`'s version.
+```
+
+Use the repo's real branch names in the Source column. Record marketing versions only, not build numbers: the build system assigns those and they would be out of date after the next push.
+
+Update the table in the same PR as the change that moves a channel:
+
+| Event | Row to update |
+|---|---|
+| `develop` starts a new marketing version (including the post-release bump PR) | Internal TestFlight |
+| External testers move to a new version (the external branch is moved, or a `release/*` branch is cut) | External TestFlight |
+| Apple approves a version and it goes live | App Store (live) |
+
+When you set up a pipeline in Step 0, add the table with the current versions. If you don't know what's live, ask the owner rather than guessing from App Store Connect drafts: an approved version and a version in review look alike in a listing.
 
 ---
 
@@ -165,6 +204,7 @@ This installs:
 | **Missing Compliance** in TestFlight | `ITSAppUsesNonExemptEncryption` is missing from `Info.plist` | Add `<key>ITSAppUsesNonExemptEncryption</key><false/>` to `Info.plist` |
 | **No profile matching 'XYZ' found** | Provisioning profile UUID mismatch or bundle ID mismatch | Ensure `ci/ExportOptions.plist` specifies the exact App ID and profile name matching the `.mobileprovision` |
 | **Build stuck in PROCESSING** | Apple symbol processing or asset compilation backlog | Normal processing takes 5-15 mins; `asc builds wait-for-processing` has an adjustable `--timeout` flag |
+| **Unsure which version a fix should target** | No record of what each channel carries | Check the channel table from Step 4 in the app repo's `AGENTS.md`; if it is missing, add it |
 | **Beta Review Rejected** | Incomplete "What to Test" notes or missing demo credentials | Update beta review contact information and login instructions in App Store Connect > General Information |
 
 ---
