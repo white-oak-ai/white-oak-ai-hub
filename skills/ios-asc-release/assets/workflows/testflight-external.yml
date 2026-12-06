@@ -16,11 +16,11 @@ on:
         default: "Public Beta"
 
 env:
-  APP_ID: "${{ vars.ASC_APP_APPLE_ID }}"
+  APP_ID: "${{ vars.ASC_APP_APPLE_ID || secrets.ASC_APP_APPLE_ID }}"
 
 jobs:
   distribute-external:
-    runs-on: macos-14
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-14' }}
     steps:
       - name: Setup App Store Connect Auth
         run: |
