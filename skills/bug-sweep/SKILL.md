@@ -31,8 +31,13 @@ Settings, from `bug_sweep` in the environment config, overridden by what the use
 | `worker_model` | `sonnet` | Model for fix and backport workers. |
 | `worker_effort` | `medium` | Reasoning effort for workers. |
 | `concurrency` | `1` | Workers at once. Above 1 needs isolated worktrees. |
-| `release_branches` | none | Branches to backport to, each with a `version` label. |
+| `release_branches` | none | Branches to backport to, each with an optional `version_file` (where its version lives). |
 | `backport` | `ask` | `always`, `ask` (default) or `never`. |
+
+**Never assume a release branch's version.** Branches move: the owner pushes a new
+version to the release branch, so the version you saw last week or in config may be
+stale. Read it from the branch itself each sweep, before the first backport (step 5).
+A `version` in config is only a fallback when the branch has no version file.
 
 Cheaper workers are the default because a sweep runs many full fix cycles; one cycle on
 the strongest model can use a large share of a usage window. Use a stronger model for a
@@ -102,11 +107,29 @@ yours.
 
 ## 5. Backport to release branches
 
+First read each release branch's current version from the branch, not from config or
+memory:
+
+```bash
+git fetch origin <branch>
+git show origin/<branch>:<version_file>   # then pick out the version
+```
+
+Use `version_file` from config if set. Otherwise look for the usual places: `project.yml`
+or `*.xcodeproj/project.pbxproj` (`MARKETING_VERSION`), `package.json` (`"version"`),
+`pyproject.toml`, `Cargo.toml`, `build.gradle(.kts)` (`versionName`), `pubspec.yaml`,
+`VERSION`, or the latest tag reachable from the branch (`git describe --tags --abbrev=0
+origin/<branch>`). Also read the working branch's version, so you can tell which
+features are newer than the release. If you can't find a version, say so and name the
+branch alone; don't guess one. Call the result `<version>` below, and show it to the
+user with the backport plan.
+
 For each merged fix and each release branch where the worker said the bug exists:
 skip if `backport: never`; with `ask`, ask the user once per sweep or per issue, as
 they prefer. Then start a backport worker (same model and effort):
 
-> Backport the fix for [issue URL] to [release branch] ([version]). The fix is merged as
+> Backport the fix for [issue URL] to [release branch], which is version [version you
+> just read from it] (re-read it from [version file] and stop if it differs). The fix is merged as
 > [PR URL], commits [SHAs]. First confirm the bug exists on [release branch]; if not,
 > stop and say why. Branch from it, cherry-pick with `-x`, and resolve conflicts by
 > adapting the fix to that branch's code. Don't bring along features, strings or files

@@ -80,7 +80,9 @@ bug_sweep:
   concurrency: 1
   # Backport merged fixes to release branches: always, ask or never
   backport: "ask"
-  # Release branches that still get fixes, e.g. the previous version's branch
+  # Release branches that still get fixes, e.g. the previous version's branch.
+  # The version is read from the branch each sweep (never assumed); version_file says
+  # where to find it, or omit it to auto-detect.
   release_branches: []
   #  - branch: "main"
-  #    version: "1.3"
+  #    version_file: "project.yml"

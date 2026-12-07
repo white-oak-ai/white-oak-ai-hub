@@ -14,7 +14,9 @@ bug_sweep:
   backport: "ask"             # always | ask | never
   release_branches:
     - branch: "main"
-      version: "1.3"
+      # Where the branch's version lives. The sweep reads the version from here each
+      # run; it never assumes one. Omit to auto-detect.
+      version_file: "project.yml"
 ```
 
 ## Example: an app with a working branch and a release branch
@@ -22,5 +24,7 @@ bug_sweep:
 In a repo where `dev` is the working branch (PRs go there) and `main` carries the
 previous release for external testers, set the repo's `default_branch: "dev"` and list
 `main` under `release_branches`. Fixes land in `dev`; backports go to `main` only for
-bugs that exist in that release's code. The repo's AGENTS.md still decides build
+bugs that exist in that release's code. The sweep reads `main`'s version (for example
+`MARKETING_VERSION` in `project.yml`) at the start of each sweep, because the owner moves
+`main` to a new version from time to time. The repo's AGENTS.md still decides build
 commands, labels and when a PR may merge.
