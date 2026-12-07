@@ -67,3 +67,20 @@ conventions:
     - "senior-code-reviewer"
   # Require continuous integration checks to pass before auto-merging
   require_ci: true
+
+# bug-sweep skill settings (optional; defaults shown)
+bug_sweep:
+  # Issues to sweep
+  label: "bug"
+  # Model and reasoning effort for fix and backport workers. Cheaper workers keep a
+  # long sweep inside usage limits; use a stronger model for a hard issue.
+  worker_model: "sonnet"
+  worker_effort: "medium"
+  # Workers at once. Above 1, each worker needs its own git worktree.
+  concurrency: 1
+  # Backport merged fixes to release branches: always, ask or never
+  backport: "ask"
+  # Release branches that still get fixes, e.g. the previous version's branch
+  release_branches: []
+  #  - branch: "main"
+  #    version: "1.3"
