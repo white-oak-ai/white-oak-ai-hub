@@ -107,6 +107,10 @@ yours.
 
 ## 5. Backport to release branches
 
+Backports always cherry-pick the merged commits (`git cherry-pick -x`); a worker never
+rewrites the fix by hand on the release branch. A hand-written port can drift from what
+was reviewed, and loses the link back to the original commit.
+
 First read each release branch's current version from the branch, not from config or
 memory:
 
@@ -131,8 +135,11 @@ they prefer. Then start a backport worker (same model and effort):
 > Backport the fix for [issue URL] to [release branch], which is version [version you
 > just read from it] (re-read it from [version file] and stop if it differs). The fix is merged as
 > [PR URL], commits [SHAs]. First confirm the bug exists on [release branch]; if not,
-> stop and say why. Branch from it, cherry-pick with `-x`, and resolve conflicts by
-> adapting the fix to that branch's code. Don't bring along features, strings or files
+> stop and say why. Branch from it and cherry-pick those commits with `git cherry-pick -x`
+> (the squash commit if it was squash-merged; never a merge commit). Never re-implement
+> the fix by hand: the release branch must get the change that was reviewed and tested.
+> Resolve conflicts by adapting the picked change to that branch's code; if it needs code
+> the branch doesn't have, stop and say what. Don't bring along features, strings or files
 > that only exist on the newer branch, and don't change its version number. Build and
 > test locally. Open a PR against [release branch] titled "[original title]
 > ([version])" that links the original PR, says what was adapted and how it was
