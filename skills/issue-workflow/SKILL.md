@@ -162,6 +162,32 @@ Invoke the `pr-workflow` skill (if the Skill tool doesn't list it, read
 Follow `pr-workflow` through to its end: review rounds, fixes, CI and merge. Its rules
 decide whether the PR merges; don't override them to close the issue sooner.
 
+## 6b. Backport to a release branch (only when asked)
+
+When the fix also has to ship on a release branch (the repo's instructions or the user
+say so, for example LocalSpots' `main` for external testers), **cherry-pick the merged
+commits; never re-implement the fix by hand.** A cherry-pick keeps the release branch's
+change identical to what was reviewed and tested on the default branch, and `-x` records
+where it came from.
+
+```bash
+git fetch origin
+git switch -c <prefix>/<n>-<short-slug>-<version> origin/<release-branch>
+git cherry-pick -x <sha>...        # the commits the PR merged, oldest first
+```
+
+- Pick the PR's own commits (`gh api repos/<owner>/<repo>/pulls/<pr>/commits --jq '.[].sha'`),
+  or the single squash commit if it was squash-merged. Don't pick merge commits from the
+  default branch.
+- On a conflict, resolve it keeping the release branch's surrounding code, then
+  `git cherry-pick --continue`. Say in the PR which files conflicted and how they were
+  resolved. If the fix depends on code the release branch doesn't have, stop and ask
+  rather than pulling in extra commits.
+- Don't touch version numbers or release-only files the original commit didn't change.
+- Open the PR against the release branch (title suffixed with the version, body
+  `Backport of #<pr> (cherry-picked from <sha>)`, plus `Refs #<n>`, not `Closes`), build
+  and test it the same way, and ship it with `pr-workflow`.
+
 ## 7. Close it out
 
 Write a 2–4 line summary of what changed to `<wf>/summary.md`.
