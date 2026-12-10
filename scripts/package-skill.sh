@@ -5,32 +5,43 @@
 #
 # Claude expects the skill folder itself at the top of the zip
 # (my-skill.zip -> my-skill/SKILL.md), not SKILL.md at the root.
+#
+# Each zip gets a <skill>/VERSION file holding the hub version from the root
+# VERSION file, so anyone with a copy can tell which release it came from.
+# The skill folder in the repo is never modified: the zip is built from a copy.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$root/dist"
 
+version=""
+if [[ -f "$root/VERSION" ]]; then
+  version="$(tr -d '[:space:]' < "$root/VERSION")"
+fi
+
 package() {
-  local name="$1"
+  local name="$1" stage
   [[ -f "$root/skills/$name/SKILL.md" ]] || { echo "Error: skills/$name/SKILL.md not found." >&2; return 1; }
   rm -f "$root/dist/$name.zip"
 
-  # Include setup-environment.sh in standalone package if not already present
-  local cleanup_setup=0
-  if [[ ! -f "$root/skills/$name/scripts/setup-environment.sh" && -f "$root/scripts/setup-environment.sh" ]]; then
-    mkdir -p "$root/skills/$name/scripts"
-    cp "$root/scripts/setup-environment.sh" "$root/skills/$name/scripts/setup-environment.sh"
-    chmod 755 "$root/skills/$name/scripts/setup-environment.sh"
-    cleanup_setup=1
+  stage="$(mktemp -d)"
+  cp -R "$root/skills/$name" "$stage/$name"
+
+  # Include setup-environment.sh in the standalone package if not already present.
+  if [[ ! -f "$stage/$name/scripts/setup-environment.sh" && -f "$root/scripts/setup-environment.sh" ]]; then
+    mkdir -p "$stage/$name/scripts"
+    cp "$root/scripts/setup-environment.sh" "$stage/$name/scripts/setup-environment.sh"
+    chmod 755 "$stage/$name/scripts/setup-environment.sh"
   fi
 
-  (cd "$root/skills" && zip -qr "$root/dist/$name.zip" "$name" -x '*/.gitkeep' '*/.DS_Store' '*/*.local.*')
-
-  if [[ $cleanup_setup -eq 1 ]]; then
-    rm -f "$root/skills/$name/scripts/setup-environment.sh"
+  if [[ -n "$version" ]]; then
+    echo "$version" > "$stage/$name/VERSION"
   fi
 
-  echo "Built dist/$name.zip"
+  (cd "$stage" && zip -qr "$root/dist/$name.zip" "$name" -x '*/.gitkeep' '*/.DS_Store' '*/*.local.*')
+  rm -rf "$stage"
+
+  echo "Built dist/$name.zip${version:+ (v$version)}"
 }
 
 case "${1:-}" in

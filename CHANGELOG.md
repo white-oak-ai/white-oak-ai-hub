@@ -12,7 +12,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ## [Unreleased]
 
-## [1.0.0] - YYYY-MM-DD
+## [1.0.0] - 2026-12-10
 
 First tagged release. It records the skills as they stand on `main` so that
 consuming repositories have a version to pin. Before this release, everyone tracked
@@ -31,6 +31,15 @@ consuming repositories have a version to pin. Before this release, everyone trac
 | `sdlc-kpis` | Reports five delivery KPIs (deployment frequency, lead time, change failure rate, time to restore, review wait) as HTML and Markdown. |
 | `ios-asc-release` | Scaffolds and runs iOS release pipelines (TestFlight internal and external, App Store) on GitHub Actions or Forgejo Actions with the `asc` CLI. |
 | `example-skill` | Reference layout for new skills. Not meant to be installed. |
+
+### Versioning
+
+- `VERSION` file, `CHANGELOG.md` and [docs/RELEASING.md](docs/RELEASING.md): the
+  hub now has releases you can pin (#38).
+- `scripts/package-skill.sh` writes a `VERSION` file into each skill zip, and builds
+  from a copy so the skill folder is never modified (#38).
+- `.github/workflows/release.yml` publishes a GitHub Release with one zip per skill
+  when a `vX.Y.Z` tag is pushed (#38).
 
 ### Changes since the repository started (2026-11-22)
 

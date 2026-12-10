@@ -4,6 +4,12 @@ Shared AI resources for White Oak: Claude skills, prompts, agents and MCP config
 
 ## Installing skills
 
+The hub is versioned: each release is a `vX.Y.Z` tag on `main`, listed in
+[CHANGELOG.md](CHANGELOG.md) and on the
+[Releases page](https://github.com/white-oak-ai/white-oak-ai-hub/releases). Repositories
+that rely on these skills should pin a release rather than track `main`. See
+[Pinning a version](docs/RELEASING.md#pinning-a-version-in-a-consuming-repository).
+
 Start by cloning the repo:
 
 ```bash
@@ -44,8 +50,10 @@ ln -s "$PWD/skills/pr-workflow" ~/.claude/skills/pr-workflow
 **Copy.** Use this to pin a version or to commit the skill into a project.
 
 ```bash
+git clone --depth 1 --branch v1.0.0 https://github.com/white-oak-ai/white-oak-ai-hub.git /tmp/hub
 mkdir -p .claude/skills
-cp -R /path/to/white-oak-ai-hub/skills/pr-workflow .claude/skills/
+cp -R /tmp/hub/skills/pr-workflow .claude/skills/
+echo v1.0.0 > .claude/skills/pr-workflow/VERSION
 ```
 
 **All skills at once:**
@@ -59,7 +67,9 @@ Start a new Claude Code session afterward so it loads the skills.
 
 ### Claude apps (web, desktop, mobile)
 
-1. Build the zip:
+1. Download `<skill>.zip` from the
+   [latest release](https://github.com/white-oak-ai/white-oak-ai-hub/releases/latest),
+   or build it yourself:
    ```bash
    ./scripts/package-skill.sh pr-workflow   # creates dist/pr-workflow.zip
    ./scripts/package-skill.sh --all         # or one zip per skill
@@ -164,7 +174,7 @@ white-oak-ai-hub/
 ├── prompts/                # reusable prompts and system prompts
 ├── agents/                 # subagent definitions
 ├── mcp/                    # MCP server configs
-├── docs/                   # guides and notes
+├── docs/                   # guides and notes (RELEASING.md: versioning)
 ├── templates/
 │   ├── agents-template/
 │   │   ├── AGENTS.md       # copy into a repo root as the single source of truth
@@ -173,11 +183,15 @@ white-oak-ai-hub/
 │   │       └── settings.json # points Gemini CLI at AGENTS.md
 │   └── skill-template/
 │       └── SKILL.md        # copy this to start a new skill
+├── CHANGELOG.md            # what changed in each release, per skill
+├── VERSION                 # current release, MAJOR.MINOR.PATCH
 └── scripts/
     ├── new-skill.sh        # scaffold a new skill from the template
     ├── validate.sh         # check every SKILL.md has valid frontmatter
     ├── check-packaging.sh  # build every skill zip and check its layout
     ├── check-permissions.sh # check scripts are executable and _libs aren't
+    ├── check-version.sh    # check VERSION matches a dated CHANGELOG section
+    ├── release-notes.sh    # print one version's CHANGELOG section
     └── package-skill.sh    # zip a skill for upload to the Claude apps
 ```
 
@@ -224,7 +238,16 @@ secrets. To run the same checks locally before pushing:
 git ls-files -z '*.sh' | xargs -0 shellcheck -x # shell lint (config in .shellcheckrc)
 ./scripts/check-permissions.sh                  # scripts +x, _lib files not
 ./scripts/check-packaging.sh                    # every skill zips as <name>/SKILL.md
+./scripts/check-version.sh                      # VERSION matches CHANGELOG.md
 ```
+
+## Changing a skill or releasing
+
+A PR that changes a skill adds a line under `## [Unreleased]` in
+[CHANGELOG.md](CHANGELOG.md) that names the skill. Releases are cut by updating
+`VERSION` and the CHANGELOG, merging, and pushing a `vX.Y.Z` tag, which runs
+`.github/workflows/release.yml`. The full steps and the major/minor/patch rules are in
+[docs/RELEASING.md](docs/RELEASING.md).
 
 If shellcheck flags something intentional, such as a jq program in single quotes,
 disable that rule on the line above with a reason:

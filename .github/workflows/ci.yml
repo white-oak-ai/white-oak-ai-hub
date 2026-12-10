@@ -30,3 +30,6 @@ jobs:
 
       - name: Skill packaging
         run: ./scripts/check-packaging.sh
+
+      - name: VERSION matches CHANGELOG
+        run: ./scripts/check-version.sh

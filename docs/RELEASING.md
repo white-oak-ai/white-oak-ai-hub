@@ -61,9 +61,15 @@ PRs that only touch CI, templates or docs about the hub itself can skip the entr
 4. Tag the merge commit on `main` with an annotated tag and push it:
    `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
 5. The release workflow (`.github/workflows/release.yml`) runs on the tag. It checks
-   the tag matches `VERSION`, builds one zip per skill as `<skill>-vX.Y.Z.zip` with a
-   `VERSION` file inside each skill folder, and creates a GitHub Release whose notes
-   are that version's CHANGELOG section.
+   the tag matches `VERSION` and has a dated CHANGELOG section
+   (`scripts/check-version.sh`), builds one `<skill>.zip` per skill with a `VERSION`
+   file inside the skill folder, and creates a GitHub Release whose notes are that
+   version's CHANGELOG section (`scripts/release-notes.sh`).
+
+CI runs `scripts/check-version.sh` on every PR, so `VERSION` and the CHANGELOG
+can't drift apart. Zips keep the plain `<skill>.zip` name because the Claude apps
+expect `<skill>.zip` → `<skill>/SKILL.md`; the release tag in the download URL
+carries the version.
 
 Tags are never moved or deleted once pushed. A bad release is fixed with a new
 patch release.
@@ -104,8 +110,8 @@ git -C /path/to/white-oak-ai-hub checkout v1.0.0
 
 Tracking `main` still works if you want every change as it lands.
 
-**Claude apps (web, desktop, mobile).** Download `<skill>-vX.Y.Z.zip` from the
-GitHub Release and upload it under **Customize > Skills**.
+**Claude apps (web, desktop, mobile).** Download `<skill>.zip` from the
+GitHub Release for that version and upload it under **Customize > Skills**.
 
 ## Finding the version you have
 

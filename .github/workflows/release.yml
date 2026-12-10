@@ -1,0 +1,41 @@
+name: Release
+
+# Runs when a version tag such as v1.2.3 is pushed. See docs/RELEASING.md.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches VERSION and CHANGELOG.md
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match VERSION ($version)."
+            exit 1
+          fi
+          ./scripts/check-version.sh
+
+      - name: Validate skills
+        run: ./scripts/validate.sh
+
+      - name: Build skill zips
+        run: ./scripts/package-skill.sh --all
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/release-notes.sh "$GITHUB_REF_NAME" > release-notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file release-notes.md \
+            --verify-tag
