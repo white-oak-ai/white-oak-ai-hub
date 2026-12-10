@@ -224,7 +224,15 @@ secrets. To run the same checks locally before pushing:
 git ls-files -z '*.sh' | xargs -0 shellcheck -x # shell lint (config in .shellcheckrc)
 ./scripts/check-permissions.sh                  # scripts +x, _lib files not
 ./scripts/check-packaging.sh                    # every skill zips as <name>/SKILL.md
+bats tests/                                     # skill script tests, fake gh (see tests/README.md)
+gitleaks git --config .gitleaks.toml --log-opts="origin/main..HEAD" .  # secret scan of your commits
 ```
+
+The secret scan fails the build on anything that looks like an API key or token, which
+matters most in `mcp/` configs and `prompts/`. If it flags a false positive, add an
+inline `gitleaks:allow` comment or put the fingerprint from the CI log in
+`.gitleaksignore`; broader allowlists go in `.gitleaks.toml`. A real secret must be
+rotated, not allowlisted.
 
 If shellcheck flags something intentional, such as a jq program in single quotes,
 disable that rule on the line above with a reason:
