@@ -85,7 +85,7 @@ a zip with `SKILL.md` at its root isn't recognized as a skill.
 | `pr-workflow` | `git`, `gh` signed in (`gh auth login`), `jq`, `python3`. Plus whichever reviewer you pick: nothing extra for Claude; the `codex` CLI for Codex; the `gemini` CLI for Gemini; `gh` v2.88+ and Copilot code review on your plan for Copilot | Claude Code, which can reach your repo and GitHub |
 | `issue-workflow` | `git`, `gh` signed in (`gh auth login`) with permission to label, assign and close issues, `jq`, and the `pr-workflow` skill installed alongside it (plus that skill's needs) | Claude Code, which can reach your repo and GitHub |
 | `quality-audit` | `git`, `jq`. To file GitHub issues: `gh` signed in with permission to create issues and labels. For Jira, Linear, Asana, ClickUp, GitLab, Azure Boards, Notion or Trello: that tool's connector enabled in Claude. With neither, it exports `tasks.md` and an import-ready `tasks.csv` | Claude Code, which can read your repo and run its tests |
-| `sdlc-kpis` | `git`, `jq`. For full data: `gh` signed in (read access to PRs, issues, deployments). Without it, falls back to local git history and covers three of the five KPIs | Claude Code, which can run the scripts and read your repo |
+| `sdlc-kpis` | `git`, `jq`. For full data: `gh` signed in (read access to PRs, issues, deployments). Without it, falls back to local git history and covers three of the six KPIs | Claude Code, which can run the scripts and read your repo |
 
 **Choosing the PR reviewer.** The first time you run `pr-workflow`, it asks which AI
 should review your PRs: Claude Opus (recommended), Claude Sonnet, OpenAI Codex, Google
@@ -104,6 +104,14 @@ clearly labeled, and tells you the PR still needs an independent review.
 To change the fallback order:
 `skills/pr-workflow/scripts/reviewer-config.sh set-fallbacks claude-sonnet,codex`.
 To change the time limit for the Codex and Gemini CLIs, set `PR_REVIEW_TIMEOUT` (seconds).
+
+**Reviewing PRs opened by hand.** `.github/workflows/ai-review.yml` has Claude review every
+non-draft PR in this repo with the same senior-code-reviewer instructions and posts the
+findings as a GitHub review. It skips PRs that `pr-workflow` opened or already reviewed,
+never runs on fork PRs, and reads the reviewer instructions from the base branch so a PR
+can't change how it is reviewed. It needs an `ANTHROPIC_API_KEY` or
+`CLAUDE_CODE_OAUTH_TOKEN` Actions secret; without one it skips with a notice. To use it in
+another repo, copy the workflow plus `skills/pr-workflow/agents/` and `scripts/`.
 
 **Merging (new: on by default).** `pr-workflow` used to always leave PRs open for you;
 it now merges them itself when it's safe. When the reviewer approves, every review thread is resolved (including
@@ -125,9 +133,9 @@ merge. Set `ISSUE_WORKFLOW_LABEL` to use a different label and
 `ISSUE_WORKFLOW_SKIP_LABELS` (comma-separated) to change which labels are never picked.
 Install it next to `pr-workflow`, since it hands the PR off to that skill.
 
-**Tracking delivery health.** `sdlc-kpis` measures five KPIs from your PR, deployment and issue
-history: deployment frequency, lead time for changes, change failure rate, time to restore and
-review wait time. It writes a self-contained HTML report (plus a Markdown summary) with a
+**Tracking delivery health.** `sdlc-kpis` measures six KPIs from your PR, deployment and issue
+history: deployment frequency, lead time for changes, change failure rate, time to restore,
+review wait time and review coverage (how many merged PRs got a human or AI review first). It writes a self-contained HTML report (plus a Markdown summary) with a
 traffic-light status, trend against the previous period, the PRs and bugs driving each number
 and concrete next actions. Try `skills/sdlc-kpis/scripts/run.sh --demo` to see a sample, or
 copy `assets/targets.json` to `.sdlc-kpis.json` to set your own thresholds.
@@ -191,7 +199,7 @@ white-oak-ai-hub/
 | [`bug-sweep`](skills/bug-sweep/SKILL.md) | Works through every open bug one at a time, handing each to an issue-workflow subagent on a cheaper model (default Sonnet at medium effort), and backports merged fixes to release branches where the bug also exists. |
 | [`resolve-parent-issue`](skills/resolve-parent-issue/SKILL.md) | Delegates a parent issue’s children to issue-workflow subagents and verifies the integrated feature before closing the parent. |
 | [`issue-workflow`](skills/issue-workflow/SKILL.md) | Picks the open issue with the most value for the least risk (or the one you name), checks it's ready to work on, marks it in progress, implements and tests the fix, ships it through `pr-workflow`, then closes the issue once the PR merges. |
-| [`sdlc-kpis`](skills/sdlc-kpis/SKILL.md) | Tracks five SDLC KPIs (deployment frequency, lead time, change failure rate, time to restore, review wait) from GitHub or git history and produces an easy-to-read HTML report with trends, what is driving each number and what to do next. |
+| [`sdlc-kpis`](skills/sdlc-kpis/SKILL.md) | Tracks six SDLC KPIs (deployment frequency, lead time, change failure rate, time to restore, review wait, review coverage) from GitHub or git history and produces an easy-to-read HTML report with trends, what is driving each number and what to do next. |
 
 ## Creating a skill
 

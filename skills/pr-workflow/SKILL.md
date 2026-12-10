@@ -73,6 +73,9 @@ does the fixes, and the reviewer checks them on the next round.
   `.github/PULL_REQUEST_TEMPLATE/`) exists, fill in that template. Otherwise use:
   **Summary** (what and why), **Changes** (bullets), **Testing** (what you ran), **Notes**
   (risks, follow-ups).
+- End the body with the line `<!-- pr-workflow -->`. It tells the repo's AI review
+  GitHub Action (see "Reviews on PRs opened without this skill" below) that this run will
+  review the PR, so the PR isn't reviewed twice. Keep it when you edit the body later.
 - Open it over REST:
   `gh api repos/<owner>/<repo>/pulls -f title="<title>" -f head=<branch> -f base=<default> -F body=@<file>`.
   Use a clear, imperative title. Add `-F draft=true` only if the user asked for a draft.
@@ -300,6 +303,18 @@ merging. Otherwise leave it open and report.
   merged head SHA and the fetched default branch contains GitHub's merge commit.
   Keep the branch if it has additional local commits or is checked out in another
   worktree. This cleanup applies only to the local branch.
+
+## Reviews on PRs opened without this skill
+
+PRs opened by hand never reach step 3, so they'd get no review. The hub repo's
+`.github/workflows/ai-review.yml` closes that gap: on every non-draft PR from a branch in
+the same repo, it has Claude review the diff with the same `agents/senior-code-reviewer.md`
+instructions and posts the findings with `scripts/post-review.sh --source ci`. It skips a
+PR whose body has the `<!-- pr-workflow -->` line (step 2) or that already has a review
+from this skill, and it never runs on fork PRs. To use it in another repo, copy the
+workflow and this skill's `agents/` and `scripts/` folders to the same paths there (or
+change the paths at the top of the workflow), then add an `ANTHROPIC_API_KEY` or
+`CLAUDE_CODE_OAUTH_TOKEN` Actions secret. Without a secret it logs a notice and skips.
 
 ## 8. Report back
 

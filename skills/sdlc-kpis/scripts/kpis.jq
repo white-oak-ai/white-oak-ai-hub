@@ -48,6 +48,7 @@ def period($s; $e; $days):
       reverts: ($prs | map(select(.is_revert))),
       cfr: (if ($prs | length) == 0 then null else (100 * ($prs | map(select(.is_revert)) | length) / ($prs | length)) end),
       ttr_median: ($fixed | map(hrs(.created_at; .closed_at)) | median),
+      numbered: ($prs | map(select(.number != null))),
       unreviewed_pct: (if ($prs | map(select(.number != null)) | length) == 0 then null
                        else (100 * ($prs | map(select(.number != null and .first_review_at == null)) | length) / ($prs | map(select(.number != null)) | length)) end)
     };
@@ -219,7 +220,7 @@ def sparkline(f): . as $raw | [range(0; 8) as $i
     source: (if $gh then "Median PR opened → first review by a human other than the author, for PRs merged in the period. Bots are ignored." else "Needs GitHub PR data." end),
     series: ($raw | sparkline(. as $c | [$c.raw.prs[] | select(.merged_at | inw($c.s; $c.e)) | select(.first_review_at != null) | [hrs(.created_at; .first_review_at), 0] | max] | median | r1)),
     drivers: ([
-      (if $cur.unreviewed_pct != null and $cur.unreviewed_pct > 0 then {label: "Merged with no review", detail: "\($cur.unreviewed_pct | r0)% of PRs this period"} else empty end),
+      (if $cur.unreviewed_pct != null and $cur.unreviewed_pct > 0 then {label: "Merged with no human review", detail: "\($cur.unreviewed_pct | r0)% of PRs this period"} else empty end),
       ($waiting[0:3][] | {label: "Waiting now: #\(.number) \(.title[0:60])", detail: "\(.age | fmt_h) and no review", url: .url}),
       ($cur.rev | sort_by(-.wait) | .[0:2][] | {label: "Slowest first review: #\(.number) \(.title[0:55])", detail: (.wait | fmt_h), url: .url})
     ]),
@@ -230,11 +231,50 @@ def sparkline(f): . as $raw | [range(0; 8) as $i
       else [
         "Agree a first-review target of \($T.review_wait.green) working hours, and make reviewing the first thing people do each morning.",
         (if ($waiting | length) > 0 then "\(plural($waiting | length; "PR")) are waiting for a first review right now (listed below). Clear those first." else empty end),
-        (if ($cur.unreviewed_pct // 0) > 20 then "\($cur.unreviewed_pct | r0)% of PRs merged with no review. Require one approval in branch protection and use CODEOWNERS to auto-request reviewers." else "Use CODEOWNERS or auto-assignment so every PR gets a named reviewer the moment it opens." end)
+        (if ($cur.unreviewed_pct // 0) > 20 then "\($cur.unreviewed_pct | r0)% of PRs merged with no human review. Require one approval in branch protection and use CODEOWNERS to auto-request reviewers." else "Use CODEOWNERS or auto-assignment so every PR gets a named reviewer the moment it opens." end)
       ] end)
   } as $K5
 
-| [$K1, $K2, $K3, $K4, $K5] as $ks
+# ------------------------------------------------------------ 6. review coverage
+# Share of merged PRs that got any GitHub review before merge: a human other than the
+# author, or an AI reviewer (a bot account, or a review with pr-workflow's marker).
+| def reviewed: (.first_review_at != null and .first_review_at <= .merged_at)
+    or (.first_ai_review_at != null and .first_ai_review_at <= .merged_at);
+  def coverage: (map(select(.number != null))) as $n
+    | if ($n | length) == 0 then null else 100 * ($n | map(select(reviewed)) | length) / ($n | length) end;
+  ($cur.numbered | coverage) as $cov
+| ($prev.numbered | coverage) as $pcov
+| ($cur.numbered | map(select(reviewed | not))) as $bare
+| ($cur.numbered | map(select(.first_review_at != null and .first_review_at <= .merged_at)) | length) as $by_human
+| ($cur.numbered | map(select(.first_ai_review_at != null and .first_ai_review_at <= .merged_at)) | length) as $by_ai
+| ($cur.numbered | length) as $nn
+| {
+    id: "review_coverage", name: "Review coverage", question: "Does every change get reviewed before it merges?",
+    value: ($cov | r1), unit: "percent", display: (if $cov == null then "–" else "\($cov | r0)%" end),
+    prev_value: ($pcov | r1), prev_display: (if $pcov == null then "–" else "\($pcov | r0)%" end),
+    n: $nn, sample_label: "\($nn - ($bare | length)) of \(plural($nn; "PR"))",
+    low_sample: ($nn < $minn),
+    status: (if $gh then band($T.review_coverage; $cov) else "na" end),
+    trend: trend($T.review_coverage; $cov; $pcov),
+    target: "On track at \($T.review_coverage.green)% or more; watch from \($T.review_coverage.amber)%.",
+    meaning: "Of the PRs merged in the period, how many had at least one review on GitHub first, by a person or an AI reviewer. An unreviewed merge is a change nobody else checked.",
+    source: (if $gh then "Merged PRs with a GitHub review submitted before merge, by a human other than the author, a bot reviewer, or pr-workflow (its review marker). Reviews that only exist outside GitHub don't count." else "Needs GitHub PR data." end),
+    series: ($raw | sparkline(. as $c | [$c.raw.prs[] | select(.merged_at | inw($c.s; $c.e))] | coverage | r1)),
+    drivers: ([
+      (if $nn > 0 then {label: "Who reviewed", detail: "human \($by_human) · AI \($by_ai) · none \($bare | length) (of \($nn) PRs; a PR can have both)"} else empty end),
+      ($bare | sort_by(.merged_at) | reverse | .[0:5][] | {label: "No review: #\(.number) \(.title[0:60])", detail: "merged \(.merged_at | day)", url: .url})
+    ]),
+    actions: (if ($gh | not) then ["Run with GitHub data (gh signed in) to measure this."]
+      elif $cov == null then ["No merged PRs in this period to measure."]
+      elif band($T.review_coverage; $cov) == "green" then ["Nearly every change is reviewed. Keep the AI review workflow on and look at any PR that slipped through."]
+      else [
+        "Turn on an automatic reviewer for every PR: copy the hub's .github/workflows/ai-review.yml (it uses pr-workflow's senior-code-reviewer) and add an ANTHROPIC_API_KEY secret.",
+        "Open PRs with the pr-workflow skill, which reviews before it merges, instead of merging by hand.",
+        "Protect \($raw.branch) so a PR needs a review (or a passing AI review check) before it can merge."
+      ] end)
+  } as $K6
+
+| [$K1, $K2, $K3, $K4, $K5, $K6] as $ks
 | ($ks | map(select(.status == "green")) | length) as $g
 | ($ks | map(select(.status == "amber")) | length) as $a
 | ($ks | map(select(.status == "red")) | length) as $r
@@ -245,10 +285,10 @@ def sparkline(f): . as $raw | [range(0; 8) as $i
     repo: $raw.repo, branch: $raw.branch, mode: $raw.mode, days: $days, deploy_source: $dsrc,
     generated_at: ($now | todate),
     period: {start: ($w0 | todate | day), end: ($now | todate | day), prev_start: ($p0 | todate | day)},
-    summary: {green: $g, amber: $a, red: $r, na: $na, total: 5},
+    summary: {green: $g, amber: $a, red: $r, na: $na, total: ($ks | length)},
     headline: (if ($focus | length) == 0
-      then "\($g) of \(5 - $na) KPIs are on track. Nothing needs fixing right now."
-      else "\($g) of \(5 - $na) KPIs are on track. Biggest opportunity: \($focus[0].name | ascii_downcase)." end),
+      then "\($g) of \(($ks | length) - $na) KPIs are on track. Nothing needs fixing right now."
+      else "\($g) of \(($ks | length) - $na) KPIs are on track. Biggest opportunity: \($focus[0].name | ascii_downcase)." end),
     top_actions: ($focus[0:3] | map({kpi: .name, status: .status, action: .actions[0]})),
     kpis: $ks,
     notes: ($raw.notes + (if ($ks | map(select(.low_sample)) | length) > 0
