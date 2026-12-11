@@ -13,6 +13,9 @@
 set -uo pipefail
 
 dir="$(dirname "$0")"
+# shellcheck source=_lib.sh
+source "$dir/_lib.sh"
+provider="$(vcs_provider 2>/dev/null || echo github)"
 primary="$("$dir/reviewer-config.sh" get)"
 # (A read loop rather than mapfile: macOS ships bash 3.2, which has no mapfile.)
 fallbacks=()
@@ -32,7 +35,9 @@ for r in $primary "${fallbacks[@]}" self; do
         printf '%s\tunavailable\t%s CLI not installed\n' "$r" "$r"
       fi ;;
     copilot)
-      if command -v gh >/dev/null 2>&1; then
+      if [[ "$provider" != github ]]; then
+        printf '%s\tunavailable\tCopilot review is GitHub-only (this repo is on %s)\n' "$r" "$provider"
+      elif command -v gh >/dev/null 2>&1; then
         printf '%s\tready\tgh installed (needs Copilot code review on the GitHub plan)\n' "$r"
       else
         printf '%s\tunavailable\tgh not installed\n' "$r"

@@ -12,7 +12,8 @@ or question before merge, and say so plainly.
 ## Rules
 
 - **Read-only.** Never edit, create, stage, commit or push files. Use Bash only for
-  read commands: `git diff`, `git log`, `git show`, `gh api` GET requests, and
+  read commands: `git diff`, `git log`, `git show`, read-only API requests to the git host (for
+  example `gh api` GETs), and
   running the project's existing tests or linters.
 - Review the **changes in this PR**, not the whole codebase. Read surrounding code only
   to judge the change.
