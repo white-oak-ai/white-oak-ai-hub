@@ -1,0 +1,88 @@
+# Changelog
+
+All notable changes to the skills in this repository are recorded here. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the repository
+uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as described in
+[docs/RELEASING.md](docs/RELEASING.md).
+
+One version covers every skill in the repository. Each entry names the skill it
+touches, so you can see whether a release affects the skills you use.
+
+Entries marked **Breaking** need action from repositories that use the skill.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-10
+
+First tagged release. It records the skills as they stand on `main` so that
+consuming repositories have a version to pin. Before this release, everyone tracked
+`main` directly.
+
+### Skills in this release
+
+| Skill | What it does |
+|---|---|
+| `pr-workflow` | Opens a PR, has an independent AI reviewer (Claude, Codex, Gemini or Copilot) review it, fixes comments for up to 3 rounds, then merges once CI passes. |
+| `issue-workflow` | Ranks open issues by value versus risk, checks readiness, claims one, implements it, ships it through `pr-workflow` and closes it out. |
+| `bug-sweep` | Works through open bugs one at a time with `issue-workflow` subagents, and backports merged fixes to release branches. |
+| `feature-to-issues` | Turns a feature idea into a product and technical design, then files grouped implementation issues. |
+| `resolve-parent-issue` | Executes the child issues of a parent issue or epic by delegating each to an `issue-workflow` subagent. |
+| `quality-audit` | Audits a codebase for test, tooling and process gaps and files each one as a ticket in the team's tracker. |
+| `sdlc-kpis` | Reports five delivery KPIs (deployment frequency, lead time, change failure rate, time to restore, review wait) as HTML and Markdown. |
+| `ios-asc-release` | Scaffolds and runs iOS release pipelines (TestFlight internal and external, App Store) on GitHub Actions or Forgejo Actions with the `asc` CLI. |
+| `release-brief` | Writes a plain-language brief of an app's versions from its repo history: each version's goal, what shipped and how its quality improved, backed by issue and PR numbers. |
+| `example-skill` | Reference layout for new skills. Not meant to be installed. |
+
+### Versioning
+
+- `VERSION` file, `CHANGELOG.md` and [docs/RELEASING.md](docs/RELEASING.md): the
+  hub now has releases you can pin (#38).
+- `scripts/package-skill.sh` writes a `VERSION` file into each skill zip, and builds
+  from a copy so the skill folder is never modified (#38).
+- `.github/workflows/release.yml` publishes a GitHub Release with one zip per skill
+  when a `vX.Y.Z` tag is pushed (#38).
+
+### Changes since the repository started (2026-11-22)
+
+These were never released separately. They are listed so that anyone who copied a
+skill before 1.0.0 can tell what changed.
+
+#### Added
+
+- `pr-workflow`: the skill, with a senior code reviewer agent (2026-11-22).
+- `pr-workflow`: choose the reviewer AI once and remember it (2026-11-22).
+- `pr-workflow`: fall back automatically when the chosen reviewer can't run (2026-11-22).
+- `issue-workflow`: the skill (2026-11-23).
+- `quality-audit`: the skill (2026-11-24).
+- `sdlc-kpis`: the skill (2026-11-24).
+- All skills: environment configuration and first-run setup wizard,
+  `scripts/setup-environment.sh` (#22, 2026-11-24).
+- `ios-asc-release`: the skill (#24, 2026-11-27).
+- `ios-asc-release`: automated git release tags and GitHub releases (#25, 2026-11-27).
+- `ios-asc-release`: support for Forgejo Actions alongside GitHub Actions (#30, 2026-12-05).
+- `ios-asc-release`: record which version each release channel carries (#31, 2026-12-05).
+- `feature-to-issues` and `resolve-parent-issue`: the skills (2026-12-05).
+- `bug-sweep`: the skill (#34, 2026-12-07).
+- `release-brief`: the skill (#42, 2026-12-11).
+
+#### Changed
+
+- **Breaking** `pr-workflow`: merges the PR itself once the reviewer approves, every
+  thread is resolved and CI passes. Previously it always left the PR open. Turn it off
+  with `reviewer-config.sh set-auto-merge off` (#3, 2026-11-22).
+- `pr-workflow`: always turns on auto-fix after opening or picking up a PR (#27, 2026-11-29).
+- `pr-workflow`: cleans up local branches after a PR merges (#29, 2026-12-05).
+- `ios-asc-release`: bumps `develop` to the next version after an App Store release
+  (#26, 2026-11-29).
+- `bug-sweep`: reads each release branch's version from the branch instead of
+  assuming it (#34, 2026-12-07).
+- `issue-workflow` and `bug-sweep`: backports cherry-pick the merged commits and never
+  re-implement the fix (#36, 2026-12-08).
+
+#### Fixed
+
+- `pr-workflow`: `reviewer-config.sh` reads `auto_merge=false` correctly (2026-11-22).
+- `sdlc-kpis`: shellcheck SC2015 in `collect.sh` (#21, 2026-11-24).
+
+[Unreleased]: https://github.com/white-oak-ai/white-oak-ai-hub/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/white-oak-ai/white-oak-ai-hub/releases/tag/v1.0.0

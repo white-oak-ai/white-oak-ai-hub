@@ -31,6 +31,9 @@ jobs:
       - name: Skill packaging
         run: ./scripts/check-packaging.sh
 
+      - name: VERSION matches CHANGELOG
+        run: ./scripts/check-version.sh
+
   tests:
     # Bats suite for the skill scripts. gh is faked (tests/helpers/bin/gh), so this
     # needs no GitHub token and never touches the network.
