@@ -37,9 +37,13 @@ prompt="$instructions
 if [[ -n "$prev" && -f "$prev" ]]; then
   # Replies newer than the previous round's findings file (all pages).
   since="$(python3 -c 'import os,sys,datetime as d; print(d.datetime.fromtimestamp(os.path.getmtime(sys.argv[1]), d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$prev")"
-  replies="$(gh api --paginate "repos/$(repo_slug)/pulls/$pr/comments" 2>/dev/null \
-    | jq -s --arg since "$since" 'add // [] | [.[] | select(.in_reply_to_id != null and .created_at > $since) | {path, line, body}]' \
-    || echo "[]")"
+  if [[ "$(vcs_provider 2>/dev/null || echo github)" == github ]]; then
+    replies="$(gh api --paginate "repos/$(repo_slug)/pulls/$pr/comments" 2>/dev/null \
+      | jq -s --arg since "$since" 'add // [] | [.[] | select(.in_reply_to_id != null and .created_at > $since) | {path, line, body}]' \
+      || echo "[]")"
+  else
+    replies="$("$(dirname "$0")/vcs.sh" replies-since "$pr" "$since" 2>/dev/null || echo "[]")"
+  fi
   prompt="$prompt
 
 ## Previous round's findings

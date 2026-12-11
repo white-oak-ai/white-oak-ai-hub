@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Fake `gh` for the bats suite. Only `gh api` is supported, which is all the skill
+# scripts use. It never touches the network and needs no token.
+#
+# Every call is logged to $GH_LOG as one line: "<METHOD> <path> [field ...]".
+# A response comes from $GH_FIXTURES/<key>.json, where <key> is the method and the path
+# without its query string, with every non-alphanumeric character turned into "_":
+#   GET repos/acme/widgets/issues/9?per_page=100  ->  GET_repos_acme_widgets_issues_9.json
+# If <key>.exit exists, gh prints an HTTP error and exits with that code instead.
+# With no fixture, reads (GET, graphql) fail like a 404; writes answer "{}".
+# Bodies passed as `-F body=@file` are appended to $GH_LOG.bodies.
+set -uo pipefail
+
+log="${GH_LOG:?fake gh: GH_LOG is not set}"
+fixtures="${GH_FIXTURES:?fake gh: GH_FIXTURES is not set}"
+
+if [[ "${1:-}" != "api" ]]; then
+  echo "UNSUPPORTED gh $*" >>"$log"
+  echo "fake gh: only 'gh api' is supported (got: gh $*)" >&2
+  exit 1
+fi
+shift
+
+method=""; path=""; jq_expr=""; fields=()
+while (( $# )); do
+  case "$1" in
+    -X|--method) method="$2"; shift 2 ;;
+    -q|--jq) jq_expr="$2"; shift 2 ;;
+    -f|-F|--field|--raw-field) fields+=("$2"); shift 2 ;;
+    -H|--header) shift 2 ;;
+    --paginate|--silent|-i|--include) shift ;;
+    -*) echo "fake gh: unsupported flag $1" >&2; exit 1 ;;
+    *) path="${1#/}"; shift ;;
+  esac
+done
+if [[ -z "$method" ]]; then
+  # Like real gh: adding fields switches the default method to POST.
+  if (( ${#fields[@]} )); then method=POST; else method=GET; fi
+fi
+
+if [[ "$path" == "graphql" ]]; then
+  echo "$method graphql" >>"$log"
+else
+  echo "$method $path${fields[*]:+ ${fields[*]}}" >>"$log"
+fi
+for f in "${fields[@]}"; do
+  if [[ "$f" == *=@* ]]; then
+    cat "${f#*=@}" >>"$log.bodies"; echo >>"$log.bodies"
+  fi
+done
+
+p="${path%%\?*}"; key="${method}_${p//[^A-Za-z0-9]/_}"
+if [[ -f "$fixtures/$key.exit" ]]; then
+  echo "gh: fake HTTP error for $method $path" >&2
+  exit "$(cat "$fixtures/$key.exit")"
+fi
+if [[ -f "$fixtures/$key.json" ]]; then
+  body="$(cat "$fixtures/$key.json")"
+elif [[ "$method" == "GET" || "$path" == "graphql" ]]; then
+  echo "gh: Not Found (HTTP 404) [fake gh: no fixture $key.json]" >&2
+  exit 1
+else
+  body='{}'
+fi
+
+if [[ -n "$jq_expr" ]]; then
+  jq -r "$jq_expr" <<<"$body"
+else
+  printf '%s\n' "$body"
+fi

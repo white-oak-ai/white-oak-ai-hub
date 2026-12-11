@@ -21,6 +21,7 @@
 # real commits.
 set -uo pipefail
 source "$(dirname "$0")/_lib.sh"
+route_provider "$@"   # GitLab, Bitbucket, Azure DevOps: providers/<host>.sh
 
 pr=""; method=""; expected_sha=""; dry_run=false
 while (( $# )); do

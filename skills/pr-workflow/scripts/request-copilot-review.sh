@@ -8,6 +8,7 @@
 # includes Copilot code review.
 set -euo pipefail
 source "$(dirname "$0")/_lib.sh"
+route_provider "$@"   # GitLab, Bitbucket, Azure DevOps: providers/<host>.sh
 
 pr="${1:?Usage: request-copilot-review.sh <pr> [timeout-minutes]}"
 timeout_min="${2:-15}"

@@ -1,9 +1,14 @@
 ---
 name: pr-workflow
-description: Open a GitHub pull request for the current work, have an independent senior-engineer reviewer (Claude, Codex, Gemini or Copilot; chosen once and remembered, with automatic fallback) review it, fix the comments, re-review until approved (max 3 rounds), then merge once CI passes. Use when asked to open, create, raise or ship a PR, to review and fix a PR, "PR this", or to change which AI reviews PRs.
+description: Open a pull request (merge request on GitLab) for the current work on GitHub, GitLab, Bitbucket Cloud or Azure DevOps, have an independent senior-engineer reviewer (Claude, Codex, Gemini or Copilot; chosen once and remembered, with automatic fallback) review it, fix the comments, re-review until approved (max 3 rounds), then merge once CI passes. Use when asked to open, create, raise or ship a PR, to review and fix a PR, "PR this", or to change which AI reviews PRs.
 ---
 
 # PR Workflow
+
+Works on **GitHub, GitLab (gitlab.com and self-managed), Bitbucket Cloud and Azure
+DevOps**. "PR" below means a pull request, or a merge request on GitLab. The scripts
+detect the host from the `origin` remote and take the same arguments everywhere, so the
+steps are the same; where a host behaves differently, the step says so.
 
 Open a PR, get it reviewed by a separate senior-engineer agent, fix what it finds,
 repeat until it's approved, then merge it once every comment is addressed and CI passes. The review and every fix are recorded on the PR, so a human
@@ -18,12 +23,27 @@ does the fixes, and the reviewer checks them on the next round.
 ## 0. Check prerequisites & environment
 
 - Read environment configuration: check `<skill-dir>/references/environment.md` or `config/environment.local.yaml` (run `./scripts/setup-environment.sh --check` if in hub). If unconfigured, run `./scripts/setup-environment.sh --init` to configure branch patterns, reviewers, and CI conventions.
-- `gh auth status` succeeds, the folder is a git repo with a GitHub remote, and `jq` is
-  installed. If `gh` isn't signed in, stop and tell the user to run `gh auth login`.
-- Target repo `<owner>/<repo>`: use `default_repo` from environment config, falling back to `git remote get-url origin`, then find the default branch from config or `gh api repos/<owner>/<repo> --jq .default_branch`.
-- Prefer `gh api` (REST) over `gh pr ...` and `gh repo view`. Those commands use GitHub
-  GraphQL, which is blocked in Claude Code cloud sessions. The scripts in `scripts/`
-  already use REST.
+- The folder is a git repo with an `origin` remote, and `jq`, `curl` and `python3` are
+  installed.
+- Find the host: `<skill-dir>/scripts/vcs.sh provider` prints `github`, `gitlab`,
+  `bitbucket` or `azure`. It reads the remote's host name; for a self-hosted GitLab whose
+  name doesn't contain "gitlab", set it once with `git config pr-workflow.provider gitlab`
+  (or `PR_WORKFLOW_PROVIDER`). Bitbucket Server/Data Center and Azure DevOps Server
+  aren't supported; the scripts say so and stop.
+- Signed in for that host. If not, stop and tell the user what to set:
+
+  | Host | Sign-in |
+  |---|---|
+  | GitHub | `gh auth status` succeeds (`gh auth login`) |
+  | GitLab | `GITLAB_TOKEN`: an access token with the `api` scope. `GITLAB_API_URL` if the API isn't at `https://<host>/api/v4` |
+  | Bitbucket Cloud | `BITBUCKET_TOKEN` (repository, project or workspace access token), or `BITBUCKET_EMAIL` + `BITBUCKET_API_TOKEN` |
+  | Azure DevOps | `AZURE_DEVOPS_EXT_PAT`: a personal access token with Code (read & write) and Build (read) |
+
+- Target repo: use `default_repo` from environment config, falling back to the `origin`
+  remote. Default branch: from config, or `<skill-dir>/scripts/vcs.sh default-branch`.
+- Use the scripts for everything that talks to the host. On GitHub they use `gh api`
+  (REST), never `gh pr ...` or `gh repo view`: those use GraphQL, which is blocked in
+  Claude Code cloud sessions.
 - Find the review folder once: `d="$(git rev-parse --absolute-git-dir)/pr-workflow"; mkdir -p "$d"; echo "$d"`.
   Use that printed absolute path, called `<wf>` below, **literally** in every later
   command, because shell variables don't carry over between tool calls. It sits inside the
@@ -43,8 +63,8 @@ does the fixes, and the reviewer checks them on the next round.
     here with nothing extra to install
   - **OpenAI Codex** (`codex`): needs the `codex` CLI installed and signed in
   - **Google Gemini** (`gemini`): needs the `gemini` CLI installed and signed in
-  - **GitHub Copilot** (`copilot`): needs `gh` v2.88+ and a GitHub plan with Copilot code
-    review
+  - **GitHub Copilot** (`copilot`): GitHub repos only; needs `gh` v2.88+ and a GitHub plan
+    with Copilot code review. On other hosts the chain marks it unavailable and falls back
   - A typed answer of "Claude Sonnet" maps to `claude-sonnet` (faster, cheaper).
 
   Save the answer: `<skill-dir>/scripts/reviewer-config.sh set <reviewer>`. It's stored
@@ -67,40 +87,47 @@ does the fixes, and the reviewer checks them on the next round.
 ## 2. Open the PR
 
 - If a PR already exists for this branch, use it and skip to step 3:
-  `gh api "repos/<owner>/<repo>/pulls?head=<owner>:<branch>&state=open" --jq '.[0] | {number, html_url}'`.
+  `<skill-dir>/scripts/vcs.sh find-pr <branch>` prints `{"number":…,"url":…}`, or
+  nothing.
 - Push: `git push -u origin HEAD`.
-- Write the body to a temp file. If `.github/pull_request_template.md` (or a file in
-  `.github/PULL_REQUEST_TEMPLATE/`) exists, fill in that template. Otherwise use:
+- Write the body to a temp file. If the repo has a template, fill it in:
+  `.github/pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE/` (GitHub),
+  `.gitlab/merge_request_templates/Default.md` (GitLab), or
+  `.azuredevops/pull_request_template.md` (Azure DevOps; also checked in `docs/` and the
+  repo root). Otherwise use:
   **Summary** (what and why), **Changes** (bullets), **Testing** (what you ran), **Notes**
   (risks, follow-ups).
 - End the body with the line `<!-- pr-workflow -->`. It tells the repo's AI review
   GitHub Action (see "Reviews on PRs opened without this skill" below) that this run will
   review the PR, so the PR isn't reviewed twice. Keep it when you edit the body later.
-- Open it over REST:
-  `gh api repos/<owner>/<repo>/pulls -f title="<title>" -f head=<branch> -f base=<default> -F body=@<file>`.
-  Use a clear, imperative title. Add `-F draft=true` only if the user asked for a draft.
+- Open it:
+  `<skill-dir>/scripts/vcs.sh create-pr --title "<title>" --head <branch> --base <default> --body-file <file>`.
+  It prints `{"number":…,"url":…}`; the number is `<pr>` below (a merge request's IID on
+  GitLab). Use a clear, imperative title. Add `--draft` only if the user asked for a
+  draft. Azure DevOps cuts a description at 4,000 characters.
 
 ## 2b. Turn on auto-fix (always)
 
 Every time this skill runs, whether it opened the PR or picked up an existing one, turn on
 auto-fix for it. Don't ask first, and don't skip it for drafts or small PRs.
 
-- If `mcp__claude-code-remote__subscribe_pr_activity` (or `mcp__github__subscribe_pr_activity`)
-  is available, call it with the PR's `owner`, `repo` and `pullNumber`. It's safe to call
+- **GitHub only.** If `mcp__claude-code-remote__subscribe_pr_activity` (or
+  `mcp__github__subscribe_pr_activity`) is available, call it with the PR's `owner`, `repo`
+  and `pullNumber`. It's safe to call
   again on a PR that's already subscribed. Tell the user you're watching the PR.
 - From then on, CI failures, review comments and human comments on the PR arrive as events.
   Handle them the same way as steps 5 and 7: fix what's right, push back with a reason when
   it's not, never force-push, never skip or disable a test to get green.
-- If the tool isn't available (for example, outside a cloud session), say so in the step 8
-  report so the user knows auto-fix wasn't on, and carry on.
+- If the tool isn't available (for example, outside a cloud session), or the repo isn't on
+  GitHub, say so in the step 8 report so the user knows auto-fix wasn't on, and carry on.
 - Stop watching (`unsubscribe_pr_activity`) only when the PR is merged or closed, or the
   user asks you to stop.
 
 ## 3. Review round N (start at N = 1)
 
 **Record the commit being reviewed.** Before each round, make sure everything is pushed,
-then note the PR's head: `gh api repos/<owner>/<repo>/pulls/<pr> --jq .head.sha` (it
-must equal `git rev-parse HEAD`). Call it `<reviewed-sha>`. The review applies to that
+then note the PR's head: `<skill-dir>/scripts/vcs.sh head-sha <pr>` (it must equal
+`git rev-parse HEAD`). Call it `<reviewed-sha>`. The review applies to that
 commit only; the merge step refuses anything else.
 
 Every reviewer gets the same instructions (`<skill-dir>/agents/senior-code-reviewer.md`),
@@ -151,7 +178,7 @@ previous round and replies, and saves the JSON:
 <skill-dir>/scripts/run-external-reviewer.sh <codex|gemini> <pr> <base> N <wf>/round-N.json [<wf>/round-<N-1>.json]
 ```
 
-**`copilot`:** Copilot posts its own review on the PR, so there's no JSON and no step 4.
+**`copilot`** (GitHub only): Copilot posts its own review on the PR, so there's no JSON and no step 4.
 
 ```bash
 <skill-dir>/scripts/request-copilot-review.sh <pr>
@@ -174,9 +201,19 @@ only, then stop and tell the user plainly that the PR still needs an independent
 <skill-dir>/scripts/post-review.sh <pr> <wf>/round-N.json N --reviewer "<who reviewed>" --sha <reviewed-sha>
 ```
 
-This posts a GitHub review (event `COMMENT`, since GitHub blocks approving or requesting
-changes on your own PR) with one inline comment per finding. If GitHub rejects the
-inline comments, the script puts them all in the review body instead.
+This posts the review with one inline comment per finding:
+
+- **GitHub:** a review with event `COMMENT` (GitHub blocks approving or requesting
+  changes on your own PR). If GitHub rejects the inline comments, all of them go in the
+  review body instead.
+- **GitLab:** one diff thread per finding on the merge request version of
+  `<reviewed-sha>`, then a summary note.
+- **Bitbucket / Azure DevOps:** one inline comment (thread) per finding, then a summary
+  comment. Azure's summary thread is posted closed, so it never counts as open.
+
+On the other hosts, any finding the host won't place inline (for example, a line outside
+the diff, or a head that moved past `<reviewed-sha>`) goes into the summary instead, so
+nothing is lost.
 
 If the verdict is `approve` and there are no comments, skip to step 7.
 
@@ -237,7 +274,7 @@ When the review loop ends, merge the PR yourself if **all** of these hold:
   back on stays open for a human, so it blocks the merge.
 - No reviewer's latest review is "Request changes", and no human has asked in a PR
   comment for changes or for it not to be merged. Read the conversation:
-  `gh api "repos/<owner>/<repo>/issues/<pr>/comments" --paginate`. If a human objected,
+  `<skill-dir>/scripts/vcs.sh comments <pr>`. If a human objected,
   don't merge; report it.
 - Nothing was pushed after the final approval: the PR head still equals the
   `<reviewed-sha>` of the approving round.
@@ -254,13 +291,18 @@ If any of these fail, don't merge. Leave the PR open and say what's missing in s
 <skill-dir>/scripts/wait-for-checks.sh <pr> --sha <reviewed-sha>
 ```
 
+What counts as a check: GitHub check runs and commit statuses; GitLab job statuses for
+the commit, or the jobs of its merged-results pipeline (jobs allowed to fail don't
+count); Bitbucket build statuses; Azure DevOps pull request statuses for the latest
+push, build-validation policies, and pipeline runs of the commit.
+
 - Exit 0: checks passed. If it printed "No CI checks configured" or "No checks ran for
   this commit", that counts as passing, but say so in the report.
 - Exit 1: a check failed. Treat it like a review comment: find the cause (the failing
   check's logs), fix it, run tests, commit `Fix CI: <what>`, and push. A fix changes code
   the reviewer already approved, so run one more review round (step 3) if you're under 3
   rounds. If you're at 3, don't merge; report it.
-- Exit 2: checks were still running after 30 minutes, or GitHub couldn't be read. Don't
+- Exit 2: checks were still running after 30 minutes, or the host couldn't be read. Don't
   merge; report it.
 - Exit 3: something was pushed after the approval. Run another review round (if you're
   under 3) on the new head, or don't merge.
@@ -275,24 +317,46 @@ The script checks everything again right before merging. It refuses if the PR he
 isn't `<reviewed-sha>`, or if the PR has unresolved threads (or more than it can read),
 a "Request changes" review, conflicts, failing checks, is out of date, is blocked by
 branch protection (such as a required human approval), or targets a branch other than
-the default one. It never bypasses branch protection, and it tells GitHub to merge
+the default one. It never bypasses branch protection, and it tells the host to merge
 exactly `<reviewed-sha>`, so code pushed after approval is never merged unreviewed. It uses a merge commit when the repo
 allows one, which keeps the "Fixed in <sha>" replies pointing at real commits; pass
 `--method squash` or `--method rebase` only if the user asks.
 
+How each host is held to the reviewed commit and its rules:
+
+| Host | Pinned to `<reviewed-sha>` | Protection it never bypasses |
+|---|---|---|
+| GitHub | `sha` on the merge call | branch protection, rulesets |
+| GitLab (15.6+) | `sha` on the merge call (GitLab refuses if the branch moved) | approvals, pipelines, unresolved threads and every other merge check (`detailed_merge_status` must be `mergeable`) |
+| Azure DevOps | `lastMergeSourceCommit` on completion; `bypassPolicy` is always false | every blocking branch policy |
+| Bitbucket Cloud | **can't be pinned** | the repo's merge checks, on Bitbucket's side |
+
+GitLab sets fast-forward or rebase merges per project, so `--method rebase` isn't offered
+there; `merge` follows the project setting.
+
+**Bitbucket Cloud can't merge a specific commit**, so `merge-pr.sh` refuses there by
+default. Leave the PR open and tell the user it's approved, checks pass and it's ready for
+them to merge on Bitbucket. Pass `--allow-unpinned` only if the user has said to merge
+Bitbucket PRs anyway; the script then re-reads the head right before merging, which keeps
+the gap small but not zero.
+
 If it refuses, don't try to work around it. Report the reason.
+
+If it prints **"Not confirmed"** (GitLab, Bitbucket or Azure DevOps accepted the merge
+but hadn't finished it yet), it also exits 1, but the PR may still merge. Wait a minute,
+re-read the PR on the host, and report what it shows; don't report it as refused.
 
 **Stacked PRs:** if this PR targets another PR's branch, don't merge either one here.
 Merging the other PR would merge code this run never reviewed, and merging this one into
 that branch wouldn't put it on the default branch. Only once the other PR has been merged
 through its own approved run: retarget this one
-(`gh api -X PATCH repos/<owner>/<repo>/pulls/<pr> -f base=<default>`), then run a fresh
+(`<skill-dir>/scripts/vcs.sh retarget <pr> <default>`), then run a fresh
 review round and CI wait on the retargeted PR, since its diff may have changed, before
 merging. Otherwise leave it open and report.
 
 ### Clean up the local branch after merge
 
-- Once GitHub confirms the PR merged into the repository's default branch, fetch
+- Once the host confirms the PR merged into the repository's default branch, fetch
   the default branch from the remote for the target repository. Switch the local
   checkout to the default branch (such as `dev`) and fast-forward it to the fetched
   branch. Create a local tracking branch if needed. If switching or fast-forwarding
@@ -300,7 +364,7 @@ merging. Otherwise leave it open and report.
 - After updating the default branch, delete the local PR branch with `git branch -d`
   if its tip is an ancestor of the fetched default branch. For squash or rebase
   merges, `git branch -D` is allowed only if the local tip still matches the PR's
-  merged head SHA and the fetched default branch contains GitHub's merge commit.
+  merged head SHA and the fetched default branch contains the host's merge commit.
   Keep the branch if it has additional local commits or is checked out in another
   worktree. This cleanup applies only to the local branch.
 
@@ -320,7 +384,9 @@ change the paths at the top of the workflow), then add an `ANTHROPIC_API_KEY` or
 
 Give the user:
 
-- the PR link, and whether it was **merged** (with the merge commit) or left open, and why
+- the PR link and which host it's on, and whether it was **merged** (with the merge
+  commit) or left open, and why (on Bitbucket: "approved, ready for you to merge" when
+  the unpinned merge wasn't allowed)
 - after a merge, which branch is checked out locally and whether the local PR branch
   was removed or still needs cleanup
 - how many review rounds ran and the final verdict
