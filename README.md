@@ -2,6 +2,10 @@
 
 Shared AI resources for White Oak: Claude skills, prompts, agents and MCP configs.
 
+## Development lifecycle
+
+[docs/SDLC.md](docs/SDLC.md) is the SDLC every White Oak AI repository follows: the hard rules for agents, which skill runs each stage, the rules each repository copies (ruleset in [templates/sdlc/](templates/sdlc/), required CI checks, AI review, versioning), the KPIs, and a starter checklist for a new repository.
+
 ## Installing skills
 
 Start by cloning the repo:
@@ -165,13 +169,16 @@ white-oak-ai-hub/
 ├── prompts/                # reusable prompts and system prompts
 ├── agents/                 # subagent definitions
 ├── mcp/                    # MCP server configs
-├── docs/                   # guides and notes
+├── docs/
+│   └── SDLC.md             # the lifecycle every White Oak AI repo follows
 ├── templates/
 │   ├── agents-template/
 │   │   ├── AGENTS.md       # copy into a repo root as the single source of truth
 │   │   ├── CLAUDE.md       # imports @./AGENTS.md for Claude Code
 │   │   └── .gemini/
 │   │       └── settings.json # points Gemini CLI at AGENTS.md
+│   ├── sdlc/
+│   │   └── main-ruleset.json # default-branch ruleset to import in each repo
 │   └── skill-template/
 │       └── SKILL.md        # copy this to start a new skill
 └── scripts/
