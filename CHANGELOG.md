@@ -30,6 +30,7 @@ consuming repositories have a version to pin. Before this release, everyone trac
 | `quality-audit` | Audits a codebase for test, tooling and process gaps and files each one as a ticket in the team's tracker. |
 | `sdlc-kpis` | Reports five delivery KPIs (deployment frequency, lead time, change failure rate, time to restore, review wait) as HTML and Markdown. |
 | `ios-asc-release` | Scaffolds and runs iOS release pipelines (TestFlight internal and external, App Store) on GitHub Actions or Forgejo Actions with the `asc` CLI. |
+| `release-brief` | Writes a plain-language brief of an app's versions from its repo history: each version's goal, what shipped and how its quality improved, backed by issue and PR numbers. |
 | `example-skill` | Reference layout for new skills. Not meant to be installed. |
 
 ### Versioning
@@ -62,6 +63,7 @@ skill before 1.0.0 can tell what changed.
 - `ios-asc-release`: record which version each release channel carries (#31, 2026-12-05).
 - `feature-to-issues` and `resolve-parent-issue`: the skills (2026-12-05).
 - `bug-sweep`: the skill (#34, 2026-12-07).
+- `release-brief`: the skill (#42, 2026-12-11).
 
 #### Changed
 

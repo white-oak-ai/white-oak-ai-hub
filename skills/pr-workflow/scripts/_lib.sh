@@ -21,3 +21,64 @@ repo_slug() {
 pr_head_sha() {
   gh api "repos/$(repo_slug)/pulls/$1" --jq .head.sha
 }
+
+# --- Which git host -------------------------------------------------------------------
+#
+# The scripts keep one interface on every host. GitHub runs the code in each script;
+# GitLab, Bitbucket Cloud and Azure DevOps are handed to providers/<host>.sh.
+#
+# Detection, first match wins:
+#   1. PR_WORKFLOW_PROVIDER (github | gitlab | bitbucket | azure)
+#   2. git config pr-workflow.provider (same values; set it once per repo for a
+#      self-hosted GitLab whose host name doesn't contain "gitlab")
+#   3. the origin remote's host: bitbucket.org -> bitbucket; dev.azure.com,
+#      ssh.dev.azure.com or *.visualstudio.com -> azure; a host containing "gitlab" ->
+#      gitlab; anything else -> github, so GitHub, GitHub Enterprise and git proxies
+#      work exactly as before.
+
+# The origin remote's host name, without user, port or path.
+remote_host() {
+  local url
+  url="$(git remote get-url origin 2>/dev/null || true)"
+  if [[ "$url" == *://* ]]; then
+    url="${url#*://}"; url="${url%%/*}"; url="${url##*@}"; url="${url%%:*}"
+  else
+    url="${url%%:*}"; url="${url##*@}"   # scp-like: user@host:path
+  fi
+  tr '[:upper:]' '[:lower:]' <<<"$url"
+}
+
+vcs_provider() {
+  local p host
+  p="${PR_WORKFLOW_PROVIDER:-$(git config --get pr-workflow.provider 2>/dev/null || true)}"
+  if [[ -n "$p" ]]; then
+    case "$(tr '[:upper:]' '[:lower:]' <<<"$p")" in
+      github) echo github ;;
+      gitlab) echo gitlab ;;
+      bitbucket|bitbucket-cloud) echo bitbucket ;;
+      azure|azure-devops|azuredevops|ado) echo azure ;;
+      *) echo "Error: unknown provider '$p'. Use github, gitlab, bitbucket or azure." >&2; return 1 ;;
+    esac
+    return 0
+  fi
+  host="$(remote_host)"
+  case "$host" in
+    bitbucket.org|*.bitbucket.org) echo bitbucket ;;
+    dev.azure.com|ssh.dev.azure.com|*.visualstudio.com) echo azure ;;
+    *gitlab*) echo gitlab ;;
+    *bitbucket*)
+      echo "Error: $host looks like Bitbucket Server/Data Center, which pr-workflow doesn't support (only Bitbucket Cloud)." >&2
+      return 1 ;;
+    *) echo github ;;
+  esac
+}
+
+# Call at the top of a script, after sourcing this file: on GitHub it returns and the
+# script carries on as before; on any other host it runs the same command in
+# providers/<host>.sh with the same arguments, and never returns.
+route_provider() {
+  local p
+  p="$(vcs_provider)" || exit 1
+  [[ "$p" == github ]] && return 0
+  exec "$(dirname "$0")/providers/$p.sh" "$(basename "$0" .sh)" "$@"
+}

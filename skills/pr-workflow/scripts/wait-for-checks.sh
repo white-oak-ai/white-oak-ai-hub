@@ -15,6 +15,7 @@
 # before deciding none is coming; success is never reported before then either.
 set -uo pipefail
 source "$(dirname "$0")/_lib.sh"
+route_provider "$@"   # GitLab, Bitbucket, Azure DevOps: providers/<host>.sh
 
 pr=""; expected_sha=""; timeout_min=30
 while (( $# )); do

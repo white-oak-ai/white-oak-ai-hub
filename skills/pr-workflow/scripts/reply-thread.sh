@@ -8,6 +8,7 @@
 # disagree and are explaining why, so a human can decide.
 set -uo pipefail
 source "$(dirname "$0")/_lib.sh"
+route_provider "$@"   # GitLab, Bitbucket, Azure DevOps: providers/<host>.sh
 
 pr="${1:?Usage: reply-thread.sh <pr> <comment_id> <thread_id|-> <message> [--resolve]}"
 comment="${2:?comment_id required}"

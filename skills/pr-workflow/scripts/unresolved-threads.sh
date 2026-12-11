@@ -18,6 +18,7 @@
 #      thread comes back with "resolved": null; check the replies to judge.
 set -uo pipefail
 source "$(dirname "$0")/_lib.sh"
+route_provider "$@"   # GitLab, Bitbucket, Azure DevOps: providers/<host>.sh
 
 pr="${1:?Usage: unresolved-threads.sh <pr-number> [--strict]}"
 strict=false; [[ "${2:-}" == "--strict" ]] && strict=true

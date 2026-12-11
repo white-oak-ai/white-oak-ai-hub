@@ -1,0 +1,21 @@
+# gitleaks config for CI (see the "Secret scan" job in .github/workflows/ci.yml).
+# It keeps all of gitleaks' default rules and adds allowlists for false positives.
+#
+# To let a false positive through, prefer the narrowest fix:
+#   1. An inline `gitleaks:allow` comment on the line itself.
+#   2. Its fingerprint (printed in the CI log) in .gitleaksignore at the repo root.
+#   3. A regex, path or stopword in an [[allowlists]] entry below, with a comment saying why.
+# Never allowlist a real secret: rotate it, then remove it from the history.
+
+title = "white-oak-ai-hub"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures and docs use obviously fake placeholder values"
+regexTarget = "match"
+regexes = [
+  '''(?i)(example|placeholder|changeme|your[-_]?(api[-_]?)?(key|token))''',
+  '''<[A-Z0-9_]+>''',
+]

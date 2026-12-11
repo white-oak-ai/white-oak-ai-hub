@@ -2,6 +2,10 @@
 
 Shared AI resources for White Oak: Claude skills, prompts, agents and MCP configs.
 
+## Development lifecycle
+
+[docs/SDLC.md](docs/SDLC.md) is the SDLC every White Oak AI repository follows: the hard rules for agents, which skill runs each stage, the rules each repository copies (ruleset in [templates/sdlc/](templates/sdlc/), required CI checks, AI review, versioning), the KPIs, and a starter checklist for a new repository.
+
 ## Installing skills
 
 The hub is versioned: each release is a `vX.Y.Z` tag on `main`, listed in
@@ -92,9 +96,10 @@ a zip with `SKILL.md` at its root isn't recognized as a skill.
 
 | Skill | Needs | Best in |
 |---|---|---|
-| `pr-workflow` | `git`, `gh` signed in (`gh auth login`), `jq`, `python3`. Plus whichever reviewer you pick: nothing extra for Claude; the `codex` CLI for Codex; the `gemini` CLI for Gemini; `gh` v2.88+ and Copilot code review on your plan for Copilot | Claude Code, which can reach your repo and GitHub |
+| `pr-workflow` | `git`, `jq`, `curl`, `python3`, and a sign-in for your git host: `gh` signed in (`gh auth login`) for GitHub, `GITLAB_TOKEN` for GitLab, `BITBUCKET_TOKEN` (or `BITBUCKET_EMAIL` + `BITBUCKET_API_TOKEN`) for Bitbucket Cloud, `AZURE_DEVOPS_EXT_PAT` for Azure DevOps. Plus whichever reviewer you pick: nothing extra for Claude; the `codex` CLI for Codex; the `gemini` CLI for Gemini; `gh` v2.88+ and Copilot code review on your plan for Copilot (GitHub only) | Claude Code, which can reach your repo and its host |
 | `issue-workflow` | `git`, `gh` signed in (`gh auth login`) with permission to label, assign and close issues, `jq`, and the `pr-workflow` skill installed alongside it (plus that skill's needs) | Claude Code, which can reach your repo and GitHub |
 | `quality-audit` | `git`, `jq`. To file GitHub issues: `gh` signed in with permission to create issues and labels. For Jira, Linear, Asana, ClickUp, GitLab, Azure Boards, Notion or Trello: that tool's connector enabled in Claude. With neither, it exports `tasks.md` and an import-ready `tasks.csv` | Claude Code, which can read your repo and run its tests |
+| `release-brief` | `git`, `jq`, `gh` signed in with read access to the app's repo. Optional: a mail connector, to confirm store review dates; the Claude Docs tool, to write the brief as a Claude Doc (otherwise Markdown) | Claude Code, or any Claude surface that can run the scripts and reach GitHub |
 | `sdlc-kpis` | `git`, `jq`. For full data: `gh` signed in (read access to PRs, issues, deployments). Without it, falls back to local git history and covers three of the five KPIs | Claude Code, which can run the scripts and read your repo |
 
 **Choosing the PR reviewer.** The first time you run `pr-workflow`, it asks which AI
@@ -174,13 +179,17 @@ white-oak-ai-hub/
 ├── prompts/                # reusable prompts and system prompts
 ├── agents/                 # subagent definitions
 ├── mcp/                    # MCP server configs
-├── docs/                   # guides and notes (RELEASING.md: versioning)
+├── docs/
+│   ├── RELEASING.md        # versioning: how releases are cut
+│   └── SDLC.md             # the lifecycle every White Oak AI repo follows
 ├── templates/
 │   ├── agents-template/
 │   │   ├── AGENTS.md       # copy into a repo root as the single source of truth
 │   │   ├── CLAUDE.md       # imports @./AGENTS.md for Claude Code
 │   │   └── .gemini/
 │   │       └── settings.json # points Gemini CLI at AGENTS.md
+│   ├── sdlc/
+│   │   └── main-ruleset.json # default-branch ruleset to import in each repo
 │   └── skill-template/
 │       └── SKILL.md        # copy this to start a new skill
 ├── CHANGELOG.md            # what changed in each release, per skill
@@ -205,6 +214,7 @@ white-oak-ai-hub/
 | [`bug-sweep`](skills/bug-sweep/SKILL.md) | Works through every open bug one at a time, handing each to an issue-workflow subagent on a cheaper model (default Sonnet at medium effort), and backports merged fixes to release branches where the bug also exists. |
 | [`resolve-parent-issue`](skills/resolve-parent-issue/SKILL.md) | Delegates a parent issue’s children to issue-workflow subagents and verifies the integrated feature before closing the parent. |
 | [`issue-workflow`](skills/issue-workflow/SKILL.md) | Picks the open issue with the most value for the least risk (or the one you name), checks it's ready to work on, marks it in progress, implements and tests the fix, ships it through `pr-workflow`, then closes the issue once the PR merges. |
+| [`release-brief`](skills/release-brief/SKILL.md) | Writes a plain-language brief of an app's versions from its repo history: each version's goal, what shipped and how its quality improved, backed by issue and PR numbers, with a section on what couldn't be checked. Works for any app repo. |
 | [`sdlc-kpis`](skills/sdlc-kpis/SKILL.md) | Tracks five SDLC KPIs (deployment frequency, lead time, change failure rate, time to restore, review wait) from GitHub or git history and produces an easy-to-read HTML report with trends, what is driving each number and what to do next. |
 
 ## Creating a skill
@@ -239,6 +249,8 @@ git ls-files -z '*.sh' | xargs -0 shellcheck -x # shell lint (config in .shellch
 ./scripts/check-permissions.sh                  # scripts +x, _lib files not
 ./scripts/check-packaging.sh                    # every skill zips as <name>/SKILL.md
 ./scripts/check-version.sh                      # VERSION matches CHANGELOG.md
+bats tests/                                     # skill script tests, fake gh (see tests/README.md)
+gitleaks git --config .gitleaks.toml --log-opts="origin/main..HEAD" .  # secret scan of your commits
 ```
 
 ## Changing a skill or releasing
@@ -248,6 +260,12 @@ A PR that changes a skill adds a line under `## [Unreleased]` in
 `VERSION` and the CHANGELOG, merging, and pushing a `vX.Y.Z` tag, which runs
 `.github/workflows/release.yml`. The full steps and the major/minor/patch rules are in
 [docs/RELEASING.md](docs/RELEASING.md).
+
+The secret scan fails the build on anything that looks like an API key or token, which
+matters most in `mcp/` configs and `prompts/`. If it flags a false positive, add an
+inline `gitleaks:allow` comment or put the fingerprint from the CI log in
+`.gitleaksignore`; broader allowlists go in `.gitleaks.toml`. A real secret must be
+rotated, not allowlisted.
 
 If shellcheck flags something intentional, such as a jq program in single quotes,
 disable that rule on the line above with a reason:

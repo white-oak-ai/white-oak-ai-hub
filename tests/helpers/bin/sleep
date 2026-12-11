@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The scripts under test poll with `sleep`; the suite doesn't wait.
+exit 0
