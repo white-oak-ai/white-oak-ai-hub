@@ -7,7 +7,8 @@
 #
 # Needs one of:
 #   AZURE_DEVOPS_EXT_PAT (or AZURE_DEVOPS_PAT)   a personal access token with Code (read &
-#                                               write) and, for checks, Build (read) scopes
+#                                               write) and Build (read) scopes; checks
+#                                               read pipeline runs, so Build is required
 #   AZURE_DEVOPS_TOKEN (or SYSTEM_ACCESSTOKEN)  a Microsoft Entra / pipeline bearer token
 #
 # Limits, compared with GitHub:
@@ -161,11 +162,37 @@ az_policies() {
     | jq -c '.value // []'
 }
 
+# Pipeline runs of the reviewed commit, including CI-triggered runs that no branch
+# policy or PR status reports. Also whether the repo has any pipeline at all.
+az_builds() {
+  local sha="$1" repo_id builds defs
+  repo_id="$(api GET "$GIT?$V" | jq -r .id)" || return 1
+  builds="$(api GET "$ORG_URL/$PROJECT/_apis/build/builds?repositoryId=$repo_id&repositoryType=TfsGit&queryOrder=queueTimeDescending&\$top=200&$V")" || return 1
+  defs="$(api GET "$ORG_URL/$PROJECT/_apis/build/definitions?repositoryId=$repo_id&repositoryType=TfsGit&\$top=1&$V")" || return 1
+  jq -cn --argjson b "$builds" --argjson d "$defs" --arg sha "$sha" '
+    {has_definitions: (($d.value // []) | length > 0),
+     checks: ([($b.value // [])[] | select(.sourceVersion == $sha)]
+              | group_by(.definition.id) | map(max_by(.id))
+              | map({name: "\(.definition.name // "pipeline") #\(.buildNumber // .id)",
+                     detail: (if .status == "completed" then .result else .status end),
+                     state: (if .status != "completed" then "pending"
+                             elif .result == "succeeded" then "success" else "failure" end)}))}'
+}
+
+# Statuses posted to the pull request for its latest iteration (or with no iteration).
+az_statuses() {
+  local pr="$1" last
+  last="$(api GET "$GIT/pullRequests/$pr/iterations?$V" | jq -r '[.value[]?.id] | max // 0')" || return 1
+  api GET "$GIT/pullRequests/$pr/statuses?$V" \
+    | jq -c --argjson last "$last" '[(.value // [])[] | select((.iterationId // $last) == $last)]'
+}
+
 p_checks() {
-  local pr="$2" statuses policies
-  statuses="$(api GET "$GIT/pullRequests/$pr/statuses?$V" | jq -c '.value // []')" || return 1
+  local sha="$1" pr="$2" statuses policies builds
+  statuses="$(az_statuses "$pr")" || return 1
+  builds="$(az_builds "$sha")" || return 1
   policies="$(az_policies "$pr")" || policies=null
-  jq -cn --argjson s "$statuses" --argjson p "$policies" '
+  jq -cn --argjson s "$statuses" --argjson p "$policies" --argjson b "$builds" '
     def st(x): if x == "succeeded" or x == "approved" or x == "notApplicable" then "success"
                elif x == "failed" or x == "error" or x == "rejected" or x == "broken" then "failure"
                else "pending" end;
@@ -175,12 +202,14 @@ p_checks() {
     | ([($p // [])[] | select(.configuration.type.displayName == "Build")
         | {name: (.configuration.settings.displayName // "Build validation"), detail: .status,
            state: (if .context.isExpired or .context.buildIsNotCurrent then "pending" else st(.status) end)}]) as $pc
-    | {checks: ($sc + $pc),
-       ci_configured: (if $p == null then null elif ($sc + $pc | length) > 0 then true else false end)}'
+    | {checks: ($sc + $pc + $b.checks),
+       ci_configured: (if $p == null then null
+                       elif ($sc + $pc + $b.checks | length) > 0 or $b.has_definitions then true
+                       else false end)}'
 }
 
 p_merge_state() {
-  local pr="$1" p repo policies ms
+  local pr="$1" p repo policies ms checks
   for _ in 1 2 3 4 5 6; do
     p="$(az_pr "$pr")" || return 1
     ms="$(jq -r '.mergeStatus // "notSet"' <<<"$p")"
@@ -189,7 +218,9 @@ p_merge_state() {
   done
   repo="$(api GET "$GIT?$V")" || return 1
   policies="$(az_policies "$pr")" || { echo "Couldn't read the branch policies." >&2; return 1; }
-  jq -n --argjson p "$p" --argjson repo "$repo" --argjson pol "$policies" '
+  checks="$(p_checks "$(jq -r .lastMergeSourceCommit.commitId <<<"$p")" "$pr" | jq -c .checks)" \
+    || { echo "Couldn't read the checks." >&2; return 1; }
+  jq -n --argjson p "$p" --argjson repo "$repo" --argjson pol "$policies" --argjson checks "$checks" '
     ([$pol[] | select(.configuration.isBlocking and ((.status == "approved" or .status == "notApplicable") | not))]) as $open
     | ([$open[] | select(.configuration.type.displayName == "Build")]) as $builds
     | ([$open[] | select(.configuration.type.displayName != "Build")]) as $others
@@ -204,6 +235,7 @@ p_merge_state() {
                    elif $p.mergeStatus != "succeeded" then "blocked"
                    elif ($others | length) > 0 then "blocked"
                    elif ($builds | length) > 0 then "unstable"
+                   elif any($checks[]; .state != "success") then "unstable"
                    else "clean" end),
        mergeable_note: (if $p.mergeStatus != "succeeded" and $p.mergeStatus != "conflicts"
                           then "Azure DevOps merge status is \($p.mergeStatus)\(if $p.mergeFailureMessage then ": \($p.mergeFailureMessage)" else "" end)"
@@ -211,6 +243,8 @@ p_merge_state() {
                           then "branch policy not met: \([$others[] | "\(.configuration.type.displayName) (\(.status))"] | join(", "))"
                         elif ($builds | length) > 0
                           then "build validation is failing or still running: \([$builds[] | .status] | join(", "))"
+                        elif any($checks[]; .state != "success")
+                          then "checks are failing or still running: \([$checks[] | select(.state != "success") | .name] | join(", "))"
                         else "" end)}'
 }
 
@@ -229,8 +263,8 @@ p_merge() {
     out="$(az_pr "$pr")" || return 1
   done
   if [[ "$(jq -r .status <<<"$out")" != completed ]]; then
-    echo "Azure DevOps accepted the completion, but it hasn't finished ($(jq -r '.mergeStatus' <<<"$out")). Check it on Azure DevOps." >&2
-    return 1
+    echo "Merge status: $(jq -r '.mergeStatus' <<<"$out")." >&2
+    return 2
   fi
   jq -r '.lastMergeCommit.commitId[0:7]' <<<"$out"
 }

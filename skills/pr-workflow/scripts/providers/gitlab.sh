@@ -25,7 +25,9 @@ p_init() {
   url="$(git remote get-url origin 2>/dev/null)" || { echo "No origin remote." >&2; return 1; }
   if [[ "$url" == http://* || "$url" == https://* ]]; then
     rest="${url#*://}"; host="${rest%%/*}"; host="${host##*@}"; path="${rest#*/}"
-    web="${url%%://*}://$host"
+    # Always https, even for an http:// remote, so the token is never sent in the clear.
+    # Set GITLAB_API_URL explicitly to use anything else.
+    web="https://$host"
   elif [[ "$url" == ssh://* ]]; then
     rest="${url#ssh://}"; host="${rest%%/*}"; host="${host##*@}"; host="${host%%:*}"; path="${rest#*/}"
     web="https://$host"
@@ -156,11 +158,29 @@ p_resolve() {
   api PUT "$MR_URL/$pr/discussions/$did?resolved=true" >/dev/null
 }
 
+# The MR's latest pipeline, if it ran on the reviewed commit: either on that commit
+# itself, or as a merged-results pipeline whose merge commit has it as a parent.
+gl_mr_pipeline() {
+  local pr="$1" sha="$2" pipe psha
+  pipe="$(gl_mr "$pr" | jq -c '.head_pipeline // empty')" || return 1
+  [[ -n "$pipe" ]] || return 0
+  psha="$(jq -r .sha <<<"$pipe")"
+  if [[ "$psha" == "$sha" ]] \
+     || api GET "$API_BASE/projects/$PROJECT/repository/commits/$psha" \
+          | jq -e --arg s "$sha" '.parent_ids | index($s)' >/dev/null; then
+    jq -r .id <<<"$pipe"
+  fi
+}
+
 p_checks() {
-  local sha="$1" statuses ci=true
+  local sha="$1" pr="$2" statuses ci=true pid pipes
   statuses="$(gl_all "$API_BASE/projects/$PROJECT/repository/commits/$sha/statuses")" || return 1
   if [[ "$(jq length <<<"$statuses")" == 0 ]]; then
-    if pipes="$(api GET "$API_BASE/projects/$PROJECT/pipelines?per_page=1" 2>/dev/null)"; then
+    # Merged-results pipelines run on a temporary merge commit, not on the source commit.
+    pid="$(gl_mr_pipeline "$pr" "$sha")" || return 1
+    if [[ -n "$pid" ]]; then
+      statuses="$(gl_all "$API_BASE/projects/$PROJECT/pipelines/$pid/jobs")" || return 1
+    elif pipes="$(api GET "$API_BASE/projects/$PROJECT/pipelines?per_page=1" 2>/dev/null)"; then
       [[ "$(jq length <<<"$pipes")" == 0 ]] && ci=false
     else
       ci=null
@@ -175,7 +195,7 @@ p_checks() {
 }
 
 p_merge_state() {
-  local pr="$1" mr project reviewers ds
+  local pr="$1" mr project reviewers ds checks
   for _ in 1 2 3 4 5 6; do
     mr="$(gl_mr "$pr")" || return 1
     ds="$(jq -r '.detailed_merge_status // .merge_status' <<<"$mr")"
@@ -184,21 +204,24 @@ p_merge_state() {
   done
   project="$(api GET "$API_BASE/projects/$PROJECT")" || return 1
   reviewers="$(api GET "$MR_URL/$pr/reviewers")" || return 1
-  jq -n --argjson mr "$mr" --argjson p "$project" --argjson r "$reviewers" '
-    ($mr.detailed_merge_status // $mr.merge_status) as $ds
+  checks="$(p_checks "$(jq -r .sha <<<"$mr")" "$pr" | jq -c .checks)" || return 1
+  jq -n --argjson mr "$mr" --argjson p "$project" --argjson r "$reviewers" --argjson checks "$checks" '
+    ($mr.detailed_merge_status // "unknown (GitLab 15.6 or later is needed)") as $ds
     | {state: (if $mr.state == "opened" then "open" else $mr.state end),
        draft: ($mr.draft // $mr.work_in_progress // false),
        base: $mr.target_branch, default_branch: $p.default_branch, head_sha: $mr.sha,
        changes_requested_by: ([$r[] | select(.state == "requested_changes") | .user.username] | join(", ")),
        methods: (["merge"] + (if $p.squash_option == "never" then [] else ["squash"] end)),
-       mergeable: (if $ds == "mergeable" or $ds == "can_be_merged" then "clean"
-                   elif $ds == "conflict" or $ds == "cannot_be_merged" then "dirty"
+       mergeable: (if $ds == "conflict" then "dirty"
                    elif $ds == "need_rebase" then "behind"
                    elif ($ds | IN("ci_must_pass", "ci_still_running", "status_checks_must_pass", "commits_status")) then "unstable"
                    elif $ds == "draft_status" or $ds == "not_open" then $ds
-                   else "blocked" end),
-       mergeable_note: (if $ds == "mergeable" or $ds == "can_be_merged" then ""
-                        else "GitLab says it cannot merge yet (\($ds))" end)}'
+                   elif $ds != "mergeable" then "blocked"
+                   elif any($checks[]; .state != "success") then "unstable"
+                   else "clean" end),
+       mergeable_note: (if $ds != "mergeable" then "GitLab says it cannot merge yet (\($ds))"
+                        elif any($checks[]; .state != "success") then "some pipeline jobs are failing or still running."
+                        else "" end)}'
 }
 
 p_merge() {
@@ -207,8 +230,8 @@ p_merge() {
         '{sha: $sha, squash: $sq, should_remove_source_branch: false}')"
   out="$(api PUT "$MR_URL/$pr/merge" "$f")" || return 1
   if [[ "$(jq -r .state <<<"$out")" != merged ]]; then
-    echo "GitLab accepted the merge, but the MR is '$(jq -r .state <<<"$out")'. Check it on GitLab." >&2
-    return 1
+    echo "The MR is '$(jq -r .state <<<"$out")'." >&2
+    return 2
   fi
   jq -r '(.merge_commit_sha // .squash_commit_sha // .sha)[0:7]' <<<"$out"
 }

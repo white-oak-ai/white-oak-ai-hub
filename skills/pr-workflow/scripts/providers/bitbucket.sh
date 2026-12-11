@@ -86,7 +86,8 @@ p_create_pr() {
 bb_comments() {
   bb_all "$REPO_URL/pullrequests/$1/comments" | jq -c '
     (map({key: (.id | tostring), value: .}) | from_entries) as $by
-    | def root: if (.parent.id // null) == null then . else ($by[(.parent.id | tostring)] // .) | root end;
+    | def root: if (.parent.id // null) == null then .
+                else ($by[(.parent.id | tostring)] // (. + {parent: null})) | root end;
       [.[] | . + {root_id: (root | .id), root_inline: (root | .inline)}]'
 }
 
@@ -214,9 +215,15 @@ p_merge() {
   [[ "$head" == "$sha" ]] || { echo "the head moved to ${head:0:7} after the checks" >&2; return 1; }
   f="$(json --arg s "$strategy" '{type: "pullrequest_merge_parameters", merge_strategy: $s, close_source_branch: false}')"
   out="$(api POST "$REPO_URL/pullrequests/$pr/merge" "$f")" || return 1
+  # A 202 (slow merge or merge queue) finishes in the background: re-read the PR.
+  for _ in 1 2 3 4 5 6; do
+    [[ "$(jq -r '.state // empty' <<<"$out")" == MERGED ]] && break
+    sleep 5
+    out="$(bb_pr "$pr")" || return 1
+  done
   if [[ "$(jq -r '.state // empty' <<<"$out")" != MERGED ]]; then
-    echo "Bitbucket queued the merge instead of merging now (merge queue). Check it on Bitbucket." >&2
-    return 1
+    echo "Bitbucket is still merging it in the background or has queued it (merge queue)." >&2
+    return 2
   fi
   jq -r '.merge_commit.hash[0:7]' <<<"$out"
 }

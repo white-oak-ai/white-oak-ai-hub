@@ -288,9 +288,10 @@ If any of these fail, don't merge. Leave the PR open and say what's missing in s
 <skill-dir>/scripts/wait-for-checks.sh <pr> --sha <reviewed-sha>
 ```
 
-What counts as a check: GitHub check runs and commit statuses; GitLab pipeline job
-statuses for the commit (jobs allowed to fail don't count); Bitbucket build statuses;
-Azure DevOps pull request statuses and build-validation policies.
+What counts as a check: GitHub check runs and commit statuses; GitLab job statuses for
+the commit, or the jobs of its merged-results pipeline (jobs allowed to fail don't
+count); Bitbucket build statuses; Azure DevOps pull request statuses for the latest
+push, build-validation policies, and pipeline runs of the commit.
 
 - Exit 0: checks passed. If it printed "No CI checks configured" or "No checks ran for
   this commit", that counts as passing, but say so in the report.
@@ -323,7 +324,7 @@ How each host is held to the reviewed commit and its rules:
 | Host | Pinned to `<reviewed-sha>` | Protection it never bypasses |
 |---|---|---|
 | GitHub | `sha` on the merge call | branch protection, rulesets |
-| GitLab | `sha` on the merge call (GitLab refuses if the branch moved) | approvals, pipelines, unresolved threads and every other merge check (`detailed_merge_status` must be `mergeable`) |
+| GitLab (15.6+) | `sha` on the merge call (GitLab refuses if the branch moved) | approvals, pipelines, unresolved threads and every other merge check (`detailed_merge_status` must be `mergeable`) |
 | Azure DevOps | `lastMergeSourceCommit` on completion; `bypassPolicy` is always false | every blocking branch policy |
 | Bitbucket Cloud | **can't be pinned** | the repo's merge checks, on Bitbucket's side |
 

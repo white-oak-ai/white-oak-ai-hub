@@ -26,7 +26,8 @@
 #                                      "ci_configured": true|false|null}
 #   p_merge_state <pr>             -> {state, draft, base, default_branch, head_sha,
 #                                      mergeable, changes_requested_by, methods:[...]}
-#   p_merge <pr> <sha> <method>    -> prints the merge commit, or fails with the reason
+#   p_merge <pr> <sha> <method>    -> prints the merge commit; returns 1 with the reason if
+#                                     refused, 2 if accepted but not finished yet
 # A hook that a host can't support says so on stderr and returns 1.
 
 PROVIDER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -315,8 +316,14 @@ cmd_merge_pr() {
     echo "Would merge #$pr into $base with method '$method' at ${head_sha:0:7}."
     exit 0
   fi
-  local out
-  out="$(p_merge "$pr" "$head_sha" "$method" 2>&1)" || refuse "$(p_name) rejected the merge: $(head -c 300 <<<"$out")"
+  local out rc=0
+  out="$(p_merge "$pr" "$head_sha" "$method" 2>&1)" || rc=$?
+  if (( rc == 2 )); then
+    echo "Not confirmed: $(p_name) accepted the merge of #$pr but hasn't finished it yet. Check #$pr before reporting it merged. $(head -c 300 <<<"$out")" >&2
+    exit 1
+  elif (( rc )); then
+    refuse "$(p_name) rejected the merge: $(head -c 300 <<<"$out")"
+  fi
   echo "Merged #$pr into $base ($method): $out"
 }
 

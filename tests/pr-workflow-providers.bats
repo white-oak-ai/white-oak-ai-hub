@@ -96,6 +96,7 @@ gitlab() {
   gl_mr '{}'
   cfixture GET "$MR/5/discussions" '[]'
   cfixture GET "$MR/5/reviewers" '[{"user":{"username":"rev"},"state":"approved"}]'
+  cfixture GET "$GL/repository/commits/$SHA/statuses" '[{"name":"tests","status":"success","allow_failure":false}]'
 }
 
 # gl_mr <json overrides>: MR !5, open and mergeable at $SHA.
@@ -355,8 +356,11 @@ AZ="acme/Widgets%20App/_apis/git/repositories/widgets"
 azure() {
   use_remote "https://acme@dev.azure.com/acme/Widgets%20App/_git/widgets"
   export AZURE_DEVOPS_EXT_PAT=test-pat
-  cfixture GET "$AZ" '{"defaultBranch":"refs/heads/main"}'
+  cfixture GET "$AZ" '{"id":"r1","defaultBranch":"refs/heads/main"}'
   az_pr '{}'
+  cfixture GET "$AZ/pullRequests/5/iterations" '{"value":[{"id":1},{"id":2}]}'
+  az_builds '[]'
+  cfixture GET "acme/Widgets%20App/_apis/build/definitions" '{"value":[]}'
   cfixture GET "$AZ/pullRequests/5/threads" '{"value":[]}'
   cfixture GET "$AZ/pullRequests/5/statuses" '{"value":[]}'
   az_policies '[]'
@@ -368,6 +372,7 @@ az_pr() {
     repository:{project:{id:"p1"}},reviewers:[]} + .' <<<"$1")"
 }
 
+az_builds() { cfixture GET "acme/Widgets%20App/_apis/build/builds" "{\"value\":$1}"; }
 az_policies() { cfixture GET "acme/Widgets%20App/_apis/policy/evaluations" "{\"value\":$1}"; }
 
 @test "azure: reads org, project and repo from every remote form" {
@@ -455,4 +460,94 @@ az_policies() { cfixture GET "acme/Widgets%20App/_apis/policy/evaluations" "{\"v
   run "$PW/merge-pr.sh" 5 --sha "$SHA"
   [ "$status" -eq 1 ]; [[ "$output" == *"merge conflicts"* ]]
   assert_not_called "PATCH $AZ/pullrequests/5"
+}
+
+@test "gitlab: merged-results pipelines are read from the MR's pipeline jobs" {
+  gitlab
+  cfixture GET "$GL/repository/commits/$SHA/statuses" '[]'
+  gl_mr '{"head_pipeline":{"id":77,"sha":"3333333333333333333333333333333333333333"}}'
+  cfixture GET "$GL/repository/commits/3333333333333333333333333333333333333333" '{"parent_ids":["aaaa","'"$SHA"'"]}'
+  cfixture GET "$GL/pipelines/77/jobs" '[{"name":"tests","status":"failed","allow_failure":false}]'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]; [[ "$output" == *"tests: failed"* ]]
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]; [[ "$output" == *"failing or still running"* ]]
+  assert_not_called "PUT $MR/5/merge"
+}
+
+@test "gitlab: a pipeline that isn't for the reviewed commit doesn't count" {
+  gitlab
+  cfixture GET "$GL/repository/commits/$SHA/statuses" '[]'
+  gl_mr '{"head_pipeline":{"id":77,"sha":"3333333333333333333333333333333333333333"}}'
+  cfixture GET "$GL/repository/commits/3333333333333333333333333333333333333333" '{"parent_ids":["aaaa","bbbb"]}'
+  cfixture GET "$GL/pipelines" '[{"id":1}]'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA"
+  [ "$status" -eq 0 ]; [[ "$output" == *"No checks ran for this commit"* ]]
+  assert_not_called "GET $GL/pipelines/77/jobs"
+}
+
+@test "gitlab: an http remote still talks to the API over https" {
+  use_remote http://gitlab.example.com/acme/widgets.git
+  export GITLAB_TOKEN=t
+  echo '[]' >/dev/null
+  run "$PW/vcs.sh" default-branch
+  grep -q "^GET api/v4/projects/acme%2Fwidgets" "$GH_LOG"
+  ! grep -q "http://" "$GH_LOG"
+}
+
+@test "gitlab: an MR that GitLab accepted but hasn't merged is reported as not confirmed" {
+  gitlab
+  cfixture PUT "$MR/5/merge" '{"state":"opened"}'
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Not confirmed: GitLab accepted the merge"* ]]
+  [[ "$output" != *"rejected"* ]]
+}
+
+@test "bitbucket: a reply whose parent isn't listed doesn't hang" {
+  bitbucket
+  cfixture GET "$BB/pullrequests/5/comments" '{"values":[
+    {"id":2,"parent":{"id":1},"inline":{"path":"a.sh","to":3},"content":{"raw":"orphan"},"user":{"display_name":"Me"},"deleted":false,"links":{"html":{"href":"u2"}}}]}'
+  run timeout 10 "$PW/unresolved-threads.sh" 5
+  [ "$status" -eq 0 ]
+}
+
+@test "bitbucket: a merge that finishes in the background is confirmed by re-reading the PR" {
+  bitbucket
+  cfixture POST "$BB/pullrequests/5/merge" '{"type":"task"}'
+  cfixture GET "$BB/pullrequests/5/diffstat" '{"values":[]}'
+  run "$PW/merge-pr.sh" 5 --sha "$SHA" --allow-unpinned
+  [ "$status" -eq 1 ]; [[ "$output" == *"Not confirmed: Bitbucket accepted the merge"* ]]
+}
+
+@test "azure: a failing CI pipeline run with no branch policy still blocks" {
+  azure
+  az_builds '[{"id":9,"sourceVersion":"'"$SHA"'","status":"completed","result":"failed","definition":{"id":1,"name":"CI"},"buildNumber":"42"}]'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]; [[ "$output" == *"CI #42: failed"* ]]
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]; [[ "$output" == *"checks are failing or still running: CI #42"* ]]
+  assert_not_called "PATCH $AZ/pullrequests/5"
+}
+
+@test "azure: pipelines defined but none ran for the commit is not 'no CI'" {
+  azure
+  cfixture GET "acme/Widgets%20App/_apis/build/definitions" '{"value":[{"id":1}]}'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA"
+  [ "$status" -eq 0 ]; [[ "$output" == *"No checks ran for this commit"* ]]
+}
+
+@test "azure: statuses from an earlier iteration don't count" {
+  azure
+  cfixture GET "$AZ/pullRequests/5/statuses" '{"value":[{"id":1,"iterationId":1,"state":"succeeded","context":{"genre":"ci","name":"ext"}},
+    {"id":2,"iterationId":2,"state":"pending","context":{"genre":"ci","name":"ext"}}]}'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA" --timeout 0
+  [ "$status" -eq 2 ]
+}
+
+@test "azure: unreadable pipeline runs mean checks can't be read, not 'no CI'" {
+  azure
+  cfixture GET "acme/Widgets%20App/_apis/build/builds" '{"message":"no Build scope"}' 401
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA" --timeout 0
+  [ "$status" -eq 2 ]; [[ "$output" == *"couldn't be read"* ]]
 }
