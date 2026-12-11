@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Post the senior reviewer's findings to a PR as a GitHub review with inline comments.
 #
-# Usage: post-review.sh <pr-number> <findings.json> [round] [--reviewer "<label>"] [--sha <commit>] [--dry-run]
+# Usage: post-review.sh <pr-number> <findings.json> [round] [--reviewer "<label>"] [--sha <commit>] [--source ci] [--dry-run]
 #
 # --sha is the commit that was reviewed; the comments attach to it. Defaults to the
 # PR's current head.
 #
 # --reviewer names who did the review in the header, e.g. "Claude Opus" or
 # "Claude Opus (fallback: Gemini CLI not signed in)", so the PR shows when a fallback ran.
+#
+# --source ci marks a review posted by the AI review GitHub Action
+# (.github/workflows/ai-review.yml) instead of a pr-workflow run, so the Action can tell
+# its own reviews apart from pr-workflow's and skip PRs pr-workflow already handles.
+# Both markers start with "pr-workflow:senior-review", which sdlc-kpis counts as an AI review.
 #
 # Always posts with event=COMMENT: GitHub doesn't let you APPROVE or REQUEST_CHANGES
 # on your own PR, and the review runs under the author's gh login.
@@ -17,12 +22,13 @@ set -euo pipefail
 source "$(dirname "$0")/_lib.sh"
 route_provider "$@"   # GitLab, Bitbucket, Azure DevOps: providers/<host>.sh
 
-dry_run=false; reviewer=""; reviewed_sha=""; pos=()
+dry_run=false; reviewer=""; reviewed_sha=""; source=""; pos=()
 while (( $# )); do
   case "$1" in
     --dry-run) dry_run=true ;;
     --reviewer) reviewer="${2:?--reviewer needs a label}"; shift ;;
     --sha) reviewed_sha="${2:?--sha needs a commit}"; shift ;;
+    --source) source="${2:?--source needs a value}"; shift ;;
     *) pos+=("$1") ;;
   esac
   shift
@@ -30,6 +36,9 @@ done
 pr="${pos[0]:?Usage: post-review.sh <pr-number> <findings.json> [round] [--reviewer label] [--dry-run]}"
 findings="${pos[1]:?findings.json path required}"
 round="${pos[2]:-1}"
+if [[ -n "$source" && "$source" != ci ]]; then
+  echo "Error: --source only accepts 'ci'." >&2; exit 1
+fi
 if [[ -n "$reviewed_sha" && ! "$reviewed_sha" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Error: --sha must be the full 40-character commit SHA." >&2; exit 1
 fi
@@ -56,7 +65,11 @@ header="$(jq -r --arg round "$round" --arg reviewer "$reviewer" '
   + "  ·  \(count("blocker")) blocker, \(count("major")) major, \(count("minor")) minor, \(count("nit")) nit\n\n"
   + (if $reviewer != "" then "**Reviewer:** \($reviewer)\n\n" else "" end)
   + .summary' "$findings")"
-marker=$'\n\n<!-- pr-workflow:senior-review -->'
+if [[ -n "$source" ]]; then
+  marker=$'\n\n<!-- pr-workflow:senior-review source='"$source"' -->'
+else
+  marker=$'\n\n<!-- pr-workflow:senior-review -->'
+fi
 
 inline_payload="$(jq --arg sha "$head_sha" --arg body "$header$marker" "
   {commit_id: \$sha, event: \"COMMENT\", body: \$body,
