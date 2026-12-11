@@ -158,29 +158,33 @@ p_resolve() {
   api PUT "$MR_URL/$pr/discussions/$did?resolved=true" >/dev/null
 }
 
-# The MR's latest pipeline, if it ran on the reviewed commit: either on that commit
-# itself, or as a merged-results pipeline whose merge commit has it as a parent.
-gl_mr_pipeline() {
-  local pr="$1" sha="$2" pipe psha
+# The MR's merged-results pipeline for the reviewed commit, if there is one: its merge
+# commit has the reviewed commit as a parent. Its jobs never show up on the reviewed
+# commit's own statuses. (A pipeline on the reviewed commit itself is already in them.)
+gl_merged_results_pipeline() {
+  local pr="$1" sha="$2" pipe psha parents
   pipe="$(gl_mr "$pr" | jq -c '.head_pipeline // empty')" || return 1
   [[ -n "$pipe" ]] || return 0
   psha="$(jq -r .sha <<<"$pipe")"
-  if [[ "$psha" == "$sha" ]] \
-     || api GET "$API_BASE/projects/$PROJECT/repository/commits/$psha" \
-          | jq -e --arg s "$sha" '.parent_ids | index($s)' >/dev/null; then
-    jq -r .id <<<"$pipe"
-  fi
+  [[ "$psha" != "$sha" ]] || return 0
+  parents="$(api GET "$API_BASE/projects/$PROJECT/repository/commits/$psha" | jq -c '.parent_ids // []')" || return 1
+  jq -e --arg s "$sha" 'index($s) != null' <<<"$parents" >/dev/null || return 0
+  jq -r .id <<<"$pipe"
 }
 
 p_checks() {
-  local sha="$1" pr="$2" statuses ci=true pid pipes
+  local sha="$1" pr="$2" statuses ci=true pid pipes jobs bridges
   statuses="$(gl_all "$API_BASE/projects/$PROJECT/repository/commits/$sha/statuses")" || return 1
+  # Merged-results pipelines run on a temporary merge commit, so add their jobs and
+  # trigger (bridge) jobs; /jobs alone leaves the bridges out.
+  pid="$(gl_merged_results_pipeline "$pr" "$sha")" || return 1
+  if [[ -n "$pid" ]]; then
+    jobs="$(gl_all "$API_BASE/projects/$PROJECT/pipelines/$pid/jobs")" || return 1
+    bridges="$(gl_all "$API_BASE/projects/$PROJECT/pipelines/$pid/bridges")" || return 1
+    statuses="$(jq -c --argjson j "$jobs" --argjson b "$bridges" '. + $j + $b' <<<"$statuses")"
+  fi
   if [[ "$(jq length <<<"$statuses")" == 0 ]]; then
-    # Merged-results pipelines run on a temporary merge commit, not on the source commit.
-    pid="$(gl_mr_pipeline "$pr" "$sha")" || return 1
-    if [[ -n "$pid" ]]; then
-      statuses="$(gl_all "$API_BASE/projects/$PROJECT/pipelines/$pid/jobs")" || return 1
-    elif pipes="$(api GET "$API_BASE/projects/$PROJECT/pipelines?per_page=1" 2>/dev/null)"; then
+    if pipes="$(api GET "$API_BASE/projects/$PROJECT/pipelines?per_page=1" 2>/dev/null)"; then
       [[ "$(jq length <<<"$pipes")" == 0 ]] && ci=false
     else
       ci=null

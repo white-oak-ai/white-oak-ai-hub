@@ -339,6 +339,10 @@ the gap small but not zero.
 
 If it refuses, don't try to work around it. Report the reason.
 
+If it prints **"Not confirmed"** (GitLab, Bitbucket or Azure DevOps accepted the merge
+but hadn't finished it yet), it also exits 1, but the PR may still merge. Wait a minute,
+re-read the PR on the host, and report what it shows; don't report it as refused.
+
 **Stacked PRs:** if this PR targets another PR's branch, don't merge either one here.
 Merging the other PR would merge code this run never reviewed, and merging this one into
 that branch wouldn't put it on the default branch. Only once the other PR has been merged

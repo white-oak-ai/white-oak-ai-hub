@@ -468,11 +468,31 @@ az_policies() { cfixture GET "acme/Widgets%20App/_apis/policy/evaluations" "{\"v
   gl_mr '{"head_pipeline":{"id":77,"sha":"3333333333333333333333333333333333333333"}}'
   cfixture GET "$GL/repository/commits/3333333333333333333333333333333333333333" '{"parent_ids":["aaaa","'"$SHA"'"]}'
   cfixture GET "$GL/pipelines/77/jobs" '[{"name":"tests","status":"failed","allow_failure":false}]'
+  cfixture GET "$GL/pipelines/77/bridges" '[]'
   run "$PW/wait-for-checks.sh" 5 --sha "$SHA"
   [ "$status" -eq 1 ]; [[ "$output" == *"tests: failed"* ]]
   run "$PW/merge-pr.sh" 5 --sha "$SHA"
   [ "$status" -eq 1 ]; [[ "$output" == *"failing or still running"* ]]
   assert_not_called "PUT $MR/5/merge"
+}
+
+@test "gitlab: a failed commit lookup can't read as 'no checks'" {
+  gitlab
+  cfixture GET "$GL/repository/commits/$SHA/statuses" '[]'
+  gl_mr '{"head_pipeline":{"id":77,"sha":"3333333333333333333333333333333333333333"}}'
+  cfixture GET "$GL/pipelines" '[{"id":1}]'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA" --timeout 0
+  [ "$status" -eq 2 ]; [[ "$output" == *"couldn't be read"* ]]
+}
+
+@test "gitlab: a failing merged-results pipeline counts even when the branch pipeline passed" {
+  gitlab
+  gl_mr '{"head_pipeline":{"id":77,"sha":"3333333333333333333333333333333333333333"}}'
+  cfixture GET "$GL/repository/commits/3333333333333333333333333333333333333333" '{"parent_ids":["aaaa","'"$SHA"'"]}'
+  cfixture GET "$GL/pipelines/77/jobs" '[{"name":"unit","status":"success","allow_failure":false}]'
+  cfixture GET "$GL/pipelines/77/bridges" '[{"name":"downstream","status":"failed","allow_failure":false}]'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]; [[ "$output" == *"downstream: failed"* ]]
 }
 
 @test "gitlab: a pipeline that isn't for the reviewed commit doesn't count" {
@@ -489,10 +509,9 @@ az_policies() { cfixture GET "acme/Widgets%20App/_apis/policy/evaluations" "{\"v
 @test "gitlab: an http remote still talks to the API over https" {
   use_remote http://gitlab.example.com/acme/widgets.git
   export GITLAB_TOKEN=t
-  echo '[]' >/dev/null
   run "$PW/vcs.sh" default-branch
-  grep -q "^GET api/v4/projects/acme%2Fwidgets" "$GH_LOG"
-  ! grep -q "http://" "$GH_LOG"
+  grep -q "^GET https://gitlab.example.com/api/v4/projects/acme%2Fwidgets" "$GH_LOG.urls"
+  ! grep -q "http://" "$GH_LOG.urls"
 }
 
 @test "gitlab: an MR that GitLab accepted but hasn't merged is reported as not confirmed" {
@@ -512,7 +531,7 @@ az_policies() { cfixture GET "acme/Widgets%20App/_apis/policy/evaluations" "{\"v
   [ "$status" -eq 0 ]
 }
 
-@test "bitbucket: a merge that finishes in the background is confirmed by re-reading the PR" {
+@test "bitbucket: a merge still running in the background is reported as not confirmed" {
   bitbucket
   cfixture POST "$BB/pullrequests/5/merge" '{"type":"task"}'
   cfixture GET "$BB/pullrequests/5/diffstat" '{"values":[]}'
@@ -550,4 +569,22 @@ az_policies() { cfixture GET "acme/Widgets%20App/_apis/policy/evaluations" "{\"v
   cfixture GET "acme/Widgets%20App/_apis/build/builds" '{"message":"no Build scope"}' 401
   run "$PW/wait-for-checks.sh" 5 --sha "$SHA" --timeout 0
   [ "$status" -eq 2 ]; [[ "$output" == *"couldn't be read"* ]]
+}
+
+@test "bitbucket: a merge that finishes in the background is confirmed by re-reading the PR" {
+  bitbucket
+  cfixture POST "$BB/pullrequests/5/merge" '{"type":"task"}'
+  printf '%s\n' '{"id":5,"state":"MERGED","merge_commit":{"hash":"9999999aaaa"}}' >"$GH_FIXTURES/curl_GET_2_0_repositories_acme_widgets_pullrequests_5.after.json"
+  run "$PW/merge-pr.sh" 5 --sha "$SHA" --allow-unpinned
+  [ "$status" -eq 0 ]; [[ "$output" == *"Merged #5 into main (merge): 9999999"* ]]
+}
+
+@test "azure: a completion Azure refused is a refusal, not 'not confirmed'" {
+  azure
+  cfixture PATCH "$AZ/pullrequests/5" '{"status":"active","mergeStatus":"rejectedByPolicy","mergeFailureMessage":"policy"}'
+  printf '%s\n' '{"status":"active","mergeStatus":"rejectedByPolicy","mergeFailureMessage":"policy"}' \
+    >"$GH_FIXTURES/curl_GET_acme_Widgets_20App__apis_git_repositories_widgets_pullrequests_5.after.json"
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Azure DevOps rejected the merge"*"rejectedByPolicy"* ]]
 }

@@ -3,12 +3,14 @@
 # touches the network.
 #
 # Every call is logged to $GH_LOG as one line: "<METHOD> <path?query>" (the URL without
-# scheme and host). A JSON body sent with --data-binary @file is appended to
+# scheme and host), and its full URL to $GH_LOG.urls. A JSON body sent with --data-binary @file is appended to
 # $GH_LOG.bodies, one per line.
 # A response comes from $GH_FIXTURES/curl_<key>.json, where <key> is the method and the
 # path without its query string, with every non-alphanumeric character turned into "_":
 #   GET https://gitlab.com/api/v4/projects/a%2Fb/merge_requests/5?x=1
 #     -> curl_GET_api_v4_projects_a_2Fb_merge_requests_5.json
+# curl_<key>.after.json, if present, answers a GET instead once any write has been made
+# (to show a state that changes after, say, a merge call).
 # curl_<key>.code sets the HTTP status (default 200). With no fixture, a GET answers 404
 # and anything else answers 200 with "{}".
 set -uo pipefail
@@ -31,13 +33,16 @@ done
 
 path="${url#*://}"; path="${path#*/}"
 echo "$method $path" >>"$log"
+echo "$method $url" >>"$log.urls"
 if [[ "$data" == @* ]]; then
   jq -c . "${data#@}" >>"$log.bodies"
 fi
 
 p="${path%%\?*}"; key="curl_${method}_${p//[^A-Za-z0-9]/_}"
 code=200
-if [[ -f "$fixtures/$key.json" ]]; then
+if [[ "$method" == GET && -f "$fixtures/$key.after.json" ]] && grep -qv '^GET ' "$log"; then
+  body="$(cat "$fixtures/$key.after.json")"
+elif [[ -f "$fixtures/$key.json" ]]; then
   body="$(cat "$fixtures/$key.json")"
 elif [[ "$method" == GET ]]; then
   body='{"message":"404 Not Found"}'; code=404

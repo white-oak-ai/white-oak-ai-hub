@@ -165,9 +165,11 @@ az_policies() {
 # Pipeline runs of the reviewed commit, including CI-triggered runs that no branch
 # policy or PR status reports. Also whether the repo has any pipeline at all.
 az_builds() {
-  local sha="$1" repo_id builds defs
+  local sha="$1" pr="$2" repo_id branch builds defs
   repo_id="$(api GET "$GIT?$V" | jq -r .id)" || return 1
-  builds="$(api GET "$ORG_URL/$PROJECT/_apis/build/builds?repositoryId=$repo_id&repositoryType=TfsGit&queryOrder=queueTimeDescending&\$top=200&$V")" || return 1
+  # Only the PR's source branch, so a busy repo can't push the commit's runs off the page.
+  branch="$(az_pr "$pr" | jq -r '.sourceRefName | @uri')" || return 1
+  builds="$(api GET "$ORG_URL/$PROJECT/_apis/build/builds?repositoryId=$repo_id&repositoryType=TfsGit&branchName=$branch&queryOrder=queueTimeDescending&\$top=200&$V")" || return 1
   defs="$(api GET "$ORG_URL/$PROJECT/_apis/build/definitions?repositoryId=$repo_id&repositoryType=TfsGit&\$top=1&$V")" || return 1
   jq -cn --argjson b "$builds" --argjson d "$defs" --arg sha "$sha" '
     {has_definitions: (($d.value // []) | length > 0),
@@ -190,7 +192,7 @@ az_statuses() {
 p_checks() {
   local sha="$1" pr="$2" statuses policies builds
   statuses="$(az_statuses "$pr")" || return 1
-  builds="$(az_builds "$sha")" || return 1
+  builds="$(az_builds "$sha" "$pr")" || return 1
   policies="$(az_policies "$pr")" || policies=null
   jq -cn --argjson s "$statuses" --argjson p "$policies" --argjson b "$builds" '
     def st(x): if x == "succeeded" or x == "approved" or x == "notApplicable" then "success"
@@ -263,7 +265,9 @@ p_merge() {
     out="$(az_pr "$pr")" || return 1
   done
   if [[ "$(jq -r .status <<<"$out")" != completed ]]; then
-    echo "Merge status: $(jq -r '.mergeStatus' <<<"$out")." >&2
+    echo "Merge status: $(jq -r '.mergeStatus' <<<"$out")$(jq -r 'if .mergeFailureMessage then ": " + .mergeFailureMessage else "" end' <<<"$out")." >&2
+    # conflicts, failure and rejectedByPolicy are final: the merge was refused.
+    [[ "$(jq -r '.mergeStatus // "notSet"' <<<"$out")" =~ ^(conflicts|failure|rejectedByPolicy)$ ]] && return 1
     return 2
   fi
   jq -r '.lastMergeCommit.commitId[0:7]' <<<"$out"
