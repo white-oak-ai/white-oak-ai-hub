@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Fake `curl` for the bats suite's GitLab, Bitbucket and Azure DevOps tests. It never
+# touches the network.
+#
+# Every call is logged to $GH_LOG as one line: "<METHOD> <path?query>" (the URL without
+# scheme and host). A JSON body sent with --data-binary @file is appended to
+# $GH_LOG.bodies, one per line.
+# A response comes from $GH_FIXTURES/curl_<key>.json, where <key> is the method and the
+# path without its query string, with every non-alphanumeric character turned into "_":
+#   GET https://gitlab.com/api/v4/projects/a%2Fb/merge_requests/5?x=1
+#     -> curl_GET_api_v4_projects_a_2Fb_merge_requests_5.json
+# curl_<key>.code sets the HTTP status (default 200). With no fixture, a GET answers 404
+# and anything else answers 200 with "{}".
+set -uo pipefail
+
+log="${GH_LOG:?fake curl: GH_LOG is not set}"
+fixtures="${GH_FIXTURES:?fake curl: GH_FIXTURES is not set}"
+
+method=GET; url=""; data=""; write_out=""
+while (( $# )); do
+  case "$1" in
+    -X|--request) method="$2"; shift 2 ;;
+    -H|--header|--max-time) shift 2 ;;
+    --data-binary|-d|--data) data="$2"; shift 2 ;;
+    -w|--write-out) write_out="$2"; shift 2 ;;
+    -s|-S|-sS|--silent|--show-error) shift ;;
+    -*) echo "fake curl: unsupported flag $1" >&2; exit 2 ;;
+    *) url="$1"; shift ;;
+  esac
+done
+
+path="${url#*://}"; path="${path#*/}"
+echo "$method $path" >>"$log"
+if [[ "$data" == @* ]]; then
+  jq -c . "${data#@}" >>"$log.bodies"
+fi
+
+p="${path%%\?*}"; key="curl_${method}_${p//[^A-Za-z0-9]/_}"
+code=200
+if [[ -f "$fixtures/$key.json" ]]; then
+  body="$(cat "$fixtures/$key.json")"
+elif [[ "$method" == GET ]]; then
+  body='{"message":"404 Not Found"}'; code=404
+else
+  body='{}'
+fi
+[[ -f "$fixtures/$key.code" ]] && code="$(cat "$fixtures/$key.code")"
+
+printf '%s' "$body"
+[[ -n "$write_out" ]] && printf '\n%s' "$code"
+exit 0

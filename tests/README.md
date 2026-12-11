@@ -32,6 +32,21 @@ assert_no_writes        # nothing but GETs (and GraphQL reads) were made
 With no fixture, a read fails like a 404 and a write answers `{}`. Bodies sent with
 `-F body=@file` are collected in `$GH_LOG.bodies`.
 
+### Other git hosts
+
+`pr-workflow-providers.bats` covers pr-workflow on GitLab, Bitbucket Cloud and Azure
+DevOps. Those providers call the host's REST API with `curl`, so `helpers/bin` also has a
+fake `curl`. It logs to the same `$GH_LOG` (as `<METHOD> <path?query>`, without the host)
+and collects JSON bodies in `$GH_LOG.bodies`, so `assert_called` and `assert_no_writes`
+work the same way.
+
+```bash
+use_remote https://gitlab.com/acme/widgets.git     # switch the test repo's host
+cfixture GET "api/v4/projects/acme%2Fwidgets/merge_requests/5" '{"sha":"…"}'
+cfixture PUT "api/v4/projects/acme%2Fwidgets/merge_requests/5/merge" '{"message":"…"}' 409
+sent_bodies | tail -1 | jq -e '.sha == "…"'          # what the last write sent
+```
+
 ## Adding tests
 
 Put tests for another skill's scripts in `tests/<skill>.bats`. For each script, cover

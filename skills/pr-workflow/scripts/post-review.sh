@@ -15,6 +15,7 @@
 # re-posts everything in the review body so nothing is lost.
 set -euo pipefail
 source "$(dirname "$0")/_lib.sh"
+route_provider "$@"   # GitLab, Bitbucket, Azure DevOps: providers/<host>.sh
 
 dry_run=false; reviewer=""; reviewed_sha=""; pos=()
 while (( $# )); do

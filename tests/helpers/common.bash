@@ -46,3 +46,23 @@ assert_called() {
 assert_not_called() {
   if grep -qF -- "$1" "$GH_LOG"; then echo "unexpected call: $1" >&2; cat "$GH_LOG" >&2; return 1; fi
 }
+
+# --- Other git hosts (fake curl) ----------------------------------------------------------
+
+# use_remote <url>: point the test repo's origin somewhere else (GitLab, Bitbucket, ...).
+use_remote() { git remote set-url origin "$1"; }
+
+# cfixture <METHOD> <path> <json> [http-code]: what the fake curl answers for that call.
+# <path> is the URL path without scheme, host or query, e.g. api/v4/projects/a%2Fb.
+cfixture() {
+  local p="$2"
+  printf '%s\n' "$3" >"$GH_FIXTURES/curl_${1}_${p//[^A-Za-z0-9]/_}.json"
+  [[ -n "${4:-}" ]] && echo "$4" >"$GH_FIXTURES/curl_${1}_${p//[^A-Za-z0-9]/_}.code"
+  return 0
+}
+
+# Every call the fake curl logged that wasn't a GET, and every gh write.
+curl_writes() { grep -v -e '^GET ' -e '^POST graphql$' "$GH_LOG" || true; }
+
+# The JSON bodies sent so far, one per line.
+sent_bodies() { cat "$GH_LOG.bodies" 2>/dev/null || true; }
