@@ -44,6 +44,10 @@
 
 <Note how to run targeted tests, what runs in CI, and whether tests must stay offline.>
 
+## Development lifecycle
+
+This repository follows the [White Oak AI SDLC](https://github.com/white-oak-ai/white-oak-ai-hub/blob/main/docs/SDLC.md). Read it before starting work. Its hard rules apply here; where this file is stricter, follow this file.
+
 ## Project management
 
 Tasks live in `<issue tracker / org/repo>`.
