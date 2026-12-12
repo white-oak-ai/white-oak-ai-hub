@@ -145,6 +145,10 @@ This installs:
 - **Channel table**: when external testers move to a new marketing version, update the External TestFlight row (see Step 4).
 
 #### 3. App Store Production Release
+
+> [!IMPORTANT]
+> **A submitted version is frozen.** From submission until release, change that version's code and its App Store Connect listing only to answer App Review's feedback. That includes promotional text, which Apple lets you edit at any time. Fixes and copy that can wait go to the next version. Before any change in App Store Connect, confirm which version it is for and check that version's state.
+
 - **Trigger**: Push a semantic git tag (e.g. `git tag v1.2.0 && git push origin v1.2.0`) or run via `workflow_dispatch`.
 - **Inputs** (if manual dispatch):
   - `version`: Marketing version string (e.g., `1.2.0`).
@@ -184,6 +188,10 @@ The marketing version is set per branch, and build numbers change with every bui
   A fix meant for external testers or the next App Store release goes to the external
   branch only when the owner asks (cherry-pick it onto a branch from there and open a PR
   to it); otherwise it ships with `develop`'s version.
+- **A submitted version is frozen.** From submission to Apple until release, change its
+  code and its App Store Connect listing (promotional text included) only to answer App
+  Review. Before any change in App Store Connect, confirm which version it is for and
+  check that version's state.
 ```
 
 Use the repo's real branch names in the Source column. Record marketing versions only, not build numbers: the build system assigns those and they would be out of date after the next push.
