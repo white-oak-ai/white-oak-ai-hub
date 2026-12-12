@@ -1,18 +1,19 @@
 ---
 name: sdlc-kpis
-description: Track five software-delivery KPIs (deployment frequency, lead time for changes, change failure rate, time to restore, PR review wait time) from a repo's GitHub or git history and produce a clear HTML and Markdown report with traffic-light status, trend vs the previous period, the specific PRs and bugs driving each number, and concrete next actions. Use when asked for "SDLC metrics", "engineering KPIs", "DORA metrics", "delivery health", "how fast are we shipping", "team velocity report", "lead time", "change failure rate", "review turnaround", or a periodic engineering health report.
+description: Track six software-delivery KPIs (deployment frequency, lead time for changes, change failure rate, time to restore, PR review wait time, review coverage) from a repo's GitHub or git history and produce a clear HTML and Markdown report with traffic-light status, trend vs the previous period, the specific PRs and bugs driving each number, and concrete next actions. Use when asked for "SDLC metrics", "engineering KPIs", "DORA metrics", "delivery health", "how fast are we shipping", "team velocity report", "lead time", "change failure rate", "review turnaround", "review coverage", "are PRs reviewed", or a periodic engineering health report.
 ---
 
 # SDLC KPIs
 
-Measure how well the team delivers software with five numbers anyone can read, and say
+Measure how well the team delivers software with six numbers anyone can read, and say
 what to do about the ones that are off. Every number comes from real PR, deployment and
 issue data, never estimates.
 
 `<skill-dir>` means this skill's folder. Definitions and targets: `references/kpis.md`.
 
-The five KPIs: **deployment frequency**, **lead time for changes**, **change failure
-rate**, **time to restore**, **review wait time**. Each gets a status (on track / watch /
+The six KPIs: **deployment frequency**, **lead time for changes**, **change failure
+rate**, **time to restore**, **review wait time**, **review coverage** (share of merged
+PRs reviewed on GitHub first, by a person or an AI reviewer). Each gets a status (on track / watch /
 act now), a trend against the previous period, the items driving it, and next steps.
 
 ## Steps
@@ -40,7 +41,7 @@ act now), a trend against the previous period, the items driving it, and next st
    Never invent numbers; only reword or prioritise what the data shows.
 5. **Deliver.** Open or share `<out>/sdlc-kpi-report.html` (self-contained, works offline,
    prints cleanly; publish it with an Artifact tool if one is available). Reply with the
-   headline, the five-row table from `sdlc-kpi-report.md`, and the top 3 actions. Offer to
+   headline, the six-row table from `sdlc-kpi-report.md`, and the top 3 actions. Offer to
    file the actions as tickets (`quality-audit` / `issue-workflow` skills) and to re-run
    next month to show progress.
 

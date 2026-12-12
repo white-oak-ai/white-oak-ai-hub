@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Turn raw.json into kpis.json: the five KPIs with status, trend, drivers and actions.
+# Turn raw.json into kpis.json: the six KPIs with status, trend, drivers and actions.
 #   compute.sh <out-dir> [--targets FILE]
 # Targets: --targets FILE, else ./.sdlc-kpis.json, else assets/targets.json.
 set -euo pipefail

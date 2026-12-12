@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Collect the raw data behind the five SDLC KPIs and write <out>/raw.json.
+# Collect the raw data behind the six SDLC KPIs and write <out>/raw.json.
 #
 #   collect.sh [--repo owner/repo] [--days 30] [--out DIR] [--branch NAME]
 #              [--mode auto|github|git] [--max-prs 100] [--env-regex REGEX] [--bug-regex REGEX]
@@ -167,7 +167,7 @@ collect_git() {
         number: null, title: $s, url: null, author: null,
         created_at: ($ct|todate), merged_at: ($ct|todate),
         first_commit_at: (if $first == "" then null else ($first|tonumber|todate) end),
-        first_review_at: null, additions: null, deletions: null, changed_files: null, labels: [],
+        first_review_at: null, first_ai_review_at: null, additions: null, deletions: null, changed_files: null, labels: [],
         is_revert: ($s | test("^revert"; "i"))}' >> "$tmp"
   done < <(git log "$ref" --first-parent --since="@$since_epoch" --format='%H|%ct|%P|%s')
 
