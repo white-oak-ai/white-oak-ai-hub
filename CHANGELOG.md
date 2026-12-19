@@ -12,6 +12,10 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ## [Unreleased]
 
+### Added
+
+- **SDLC guide:** a release-tag ruleset template (`templates/sdlc/tags-ruleset.json`) and the repository settings every public White Oak AI repository applies (#51).
+
 ## [1.0.0] - 2026-12-10
 
 First tagged release. It records the skills as they stand on `main` so that

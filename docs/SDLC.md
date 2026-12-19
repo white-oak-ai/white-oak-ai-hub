@@ -116,6 +116,13 @@ Import [`templates/sdlc/main-ruleset.json`](../templates/sdlc/main-ruleset.json)
 Agents can't apply rulesets from a cloud session (rule 9, and the proxy blocks it).
 Give the human the file and the import steps instead.
 
+### Release-tag ruleset
+
+Import [`templates/sdlc/tags-ruleset.json`](../templates/sdlc/tags-ruleset.json) the same
+way. It targets `refs/tags/v*` and blocks creating, updating and deleting those tags for
+everyone except repository admins, who bypass it. That keeps the rule that tags are never
+moved or deleted, and means only an admin can push a release tag (rule 9).
+
 ### Required CI checks
 
 CI runs on every pull request and every push to the default branch, with at least these
@@ -150,6 +157,20 @@ itself.
 
 - **Automatically delete head branches** on merge: on.
 - Issues enabled, with an `in-progress` label (`issue-workflow` creates it if missing).
+
+Public repositories also set these, because anyone can fork them and open pull requests:
+
+- **Settings > Actions > General > Fork pull request workflows:** require approval for
+  all external contributors.
+- **Workflow permissions:** read repository contents only, and leave "Allow GitHub Actions
+  to create and approve pull requests" off. A workflow that needs more asks for it in its
+  own `permissions:` block.
+- **Settings > Code security:** turn on secret scanning, push protection and Dependabot
+  security updates. They are free for public repositories.
+- Never trigger a workflow that uses secrets with `pull_request_target`, and skip fork PRs
+  in any workflow that needs a secret (the hub's `ai-review.yml` does this).
+- Require two-factor authentication for the organization (an owner sets this under
+  organization settings).
 
 ### Agent instructions
 
@@ -204,6 +225,8 @@ and reports which items need the human (marked **human**).
 - [ ] **human:** add the `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` Actions secret.
 - [ ] **human:** import `templates/sdlc/main-ruleset.json` with the repository's job names.
 - [ ] **human:** turn on "Automatically delete head branches".
+- [ ] **human:** import `templates/sdlc/tags-ruleset.json`.
+- [ ] **human:** for a public repository, apply the public-repository settings above.
 - [ ] First `sdlc-kpis` run saved as the baseline, and a `quality-audit` with findings filed.
 
 ## Changing this guide
