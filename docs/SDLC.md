@@ -121,7 +121,10 @@ Give the human the file and the import steps instead.
 Import [`templates/sdlc/tags-ruleset.json`](../templates/sdlc/tags-ruleset.json) the same
 way. It targets `refs/tags/v*` and blocks creating, updating and deleting those tags for
 everyone except repository admins, who bypass it. That keeps the rule that tags are never
-moved or deleted, and means only an admin can push a release tag (rule 9).
+moved or deleted, and means a release tag is pushed by a human admin, which backs up
+rule 9. A repository whose CI creates the release tag itself (for example
+`ios-asc-release`'s `appstore-release.yml`) must also add GitHub Actions (`Integration`,
+id `15368`, bypass mode `always`) as a bypass actor, or CI's tag push is rejected.
 
 ### Required CI checks
 
@@ -225,7 +228,7 @@ and reports which items need the human (marked **human**).
 - [ ] **human:** add the `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` Actions secret.
 - [ ] **human:** import `templates/sdlc/main-ruleset.json` with the repository's job names.
 - [ ] **human:** turn on "Automatically delete head branches".
-- [ ] **human:** import `templates/sdlc/tags-ruleset.json`.
+- [ ] **human:** import `templates/sdlc/tags-ruleset.json` (iOS repos using `ios-asc-release`: also add the GitHub Actions bypass).
 - [ ] **human:** for a public repository, apply the public-repository settings above.
 - [ ] First `sdlc-kpis` run saved as the baseline, and a `quality-audit` with findings filed.
 
