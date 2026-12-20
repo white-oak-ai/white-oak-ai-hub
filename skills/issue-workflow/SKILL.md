@@ -106,6 +106,14 @@ in the ranking. Stop after **3** rejected issues and report what blocked each on
 comment on rejected issues unless the user asks; you may suggest the comment (for
 example, the question that would unblock it) in the report.
 
+**Name the chat.** As soon as an issue passes the check, rename the chat or session to
+that issue, in the form `#<n> <issue title>` (for example `#42 Add login rate
+limiting`), so the user can tell sessions apart at a glance. In Claude Code cloud
+sessions use `set_session_title` with this session's id (`get_session` with no id returns
+it). If you move on to the next issue after a rejection, rename again once that one
+passes. If the session has no way to rename itself, skip this and carry on; never block
+the workflow on it.
+
 ## 4. Claim it
 
 Write a short comment to `<wf>/claim.md`: that you're picking it up, the planned
