@@ -123,6 +123,15 @@ comment.
 - Exit 2: someone else got there first. Go back to step 3 with the next issue.
 - Exit 1: an API error. Stop and report it.
 
+**Name the chat.** Once the claim succeeds (exit 0), rename the chat or session to that
+issue, in the form `#<n> <issue title>` (for example `#42 Add login rate limiting`), so
+the user can tell sessions apart at a glance. In Claude Code cloud sessions use
+`set_session_title` with this session's id (`get_session` with no id returns it). Skip
+this when you are running as a subagent or worker for another skill (for example
+`bug-sweep` or `resolve-parent-issue`): that session belongs to the coordinator. If the
+session has no way to rename itself, skip this too and carry on; never block the
+workflow on it.
+
 Create a branch from the up-to-date default branch: `git fetch origin <default>` then
 `git switch -c <type>/<n>-<short-slug> origin/<default>`, with `<type>` one of `fix`,
 `feat`, `docs`, `chore`, `refactor`. If the session tells you which branch to use, use
