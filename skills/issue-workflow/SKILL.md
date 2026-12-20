@@ -106,14 +106,6 @@ in the ranking. Stop after **3** rejected issues and report what blocked each on
 comment on rejected issues unless the user asks; you may suggest the comment (for
 example, the question that would unblock it) in the report.
 
-**Name the chat.** As soon as an issue passes the check, rename the chat or session to
-that issue, in the form `#<n> <issue title>` (for example `#42 Add login rate
-limiting`), so the user can tell sessions apart at a glance. In Claude Code cloud
-sessions use `set_session_title` with this session's id (`get_session` with no id returns
-it). If you move on to the next issue after a rejection, rename again once that one
-passes. If the session has no way to rename itself, skip this and carry on; never block
-the workflow on it.
-
 ## 4. Claim it
 
 Write a short comment to `<wf>/claim.md`: that you're picking it up, the planned
@@ -130,6 +122,15 @@ comment.
 - Exit 0: claimed. If it warns that it couldn't assign you, carry on; the label marks it.
 - Exit 2: someone else got there first. Go back to step 3 with the next issue.
 - Exit 1: an API error. Stop and report it.
+
+**Name the chat.** Once the claim succeeds (exit 0), rename the chat or session to that
+issue, in the form `#<n> <issue title>` (for example `#42 Add login rate limiting`), so
+the user can tell sessions apart at a glance. In Claude Code cloud sessions use
+`set_session_title` with this session's id (`get_session` with no id returns it). Skip
+this when you are running as a subagent or worker for another skill (for example
+`bug-sweep` or `resolve-parent-issue`): that session belongs to the coordinator. If the
+session has no way to rename itself, skip this too and carry on; never block the
+workflow on it.
 
 Create a branch from the up-to-date default branch: `git fetch origin <default>` then
 `git switch -c <type>/<n>-<short-slug> origin/<default>`, with `<type>` one of `fix`,
