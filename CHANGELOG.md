@@ -14,6 +14,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ### Added
 
+- **README:** documents keeping symlinked skills current after `git pull` with a sync script and git hooks (#57).
 - **SDLC guide:** a release-tag ruleset template (`templates/sdlc/tags-ruleset.json`) and the repository settings every public White Oak AI repository applies (#51).
 - **`issue-workflow`:** renames the chat to `#<n> <issue title>` once it claims an issue (not when running as a delegated worker), so sessions are easy to tell apart (#53).
 - **CI:** `scripts/validate.sh` now fails when a `SKILL.md` is over 500 lines and suggests moving the material into `references/` (#12).

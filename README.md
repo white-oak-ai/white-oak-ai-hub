@@ -69,6 +69,41 @@ for s in skills/*/; do ln -sfn "$PWD/$s" ~/.claude/skills/"$(basename "$s")"; do
 
 Start a new Claude Code session afterward so it loads the skills.
 
+**Keep the links current after `git pull`.** The loop above only links the skills that
+exist when you run it. To pick up new skills (and drop links to removed ones)
+automatically, save this as a script outside the repo, for example
+`~/.claude/sync-hub-skills.sh`, and set `HUB` to where you cloned the hub:
+
+```bash
+#!/usr/bin/env bash
+set -eu
+HUB=/path/to/white-oak-ai-hub
+mkdir -p ~/.claude/skills
+# link every skill in the hub
+for s in "$HUB"/skills/*/; do
+  ln -sfn "${s%/}" ~/.claude/skills/"$(basename "$s")"
+done
+# drop links that now dangle, such as a skill removed from the hub
+find ~/.claude/skills -maxdepth 1 -xtype l -lname "$HUB/*" -delete
+```
+
+Make it executable (`chmod +x ~/.claude/sync-hub-skills.sh`), then add a hook for each of
+`post-merge`, `post-rewrite` and `post-checkout` in `$HUB/.git/hooks/` that calls it, and
+make each hook executable too:
+
+```bash
+#!/usr/bin/env bash
+~/.claude/sync-hub-skills.sh
+```
+
+- `post-merge` covers a plain `git pull`, `post-rewrite` covers `git pull --rebase`, and
+  `post-checkout` covers switching branches or tags. Leave out `post-checkout` if you only
+  stay on `main`.
+- Hooks live in `.git/hooks/`, which git doesn't track, so repeat this in each clone.
+- The cleanup only removes broken links that point into `$HUB`. Other entries in
+  `~/.claude/skills/` are left alone.
+- Start a new Claude Code session after a pull that adds skills.
+
 ### Claude apps (web, desktop, mobile)
 
 1. Download `<skill>.zip` from the
