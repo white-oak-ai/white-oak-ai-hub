@@ -38,13 +38,37 @@ This auto-detects your git remote and default branch, prompts for your issue tra
 
 ### Claude Code
 
-Claude Code picks up skills from two places:
+Keep the hub as the only copy of a skill and make every improvement here, not in the
+project you happen to be working in. Pick one way to install per machine. Using both the
+plugin and symlinks makes each skill show up twice.
 
-- `~/.claude/skills/`: available in every project (personal)
-- `.claude/skills/` inside a project: available in that project only, and shared with
-  anyone who clones it
+| Install with | Best for | Updates |
+|---|---|---|
+| Plugin | Machines that only use the skills | Automatic once turned on |
+| Symlink | The machine where you edit the skills | Edits apply right away; `git pull` for the rest |
+| Copy into a project | Freezing a version for CI or a client repo | By hand |
 
-**Symlink (recommended).** Running `git pull` in this repo then updates the skill too.
+**Plugin.** In a Claude Code session:
+
+```
+/plugin marketplace add white-oak-ai/white-oak-ai-hub
+/plugin install white-oak-ai-hub@white-oak-ai
+```
+
+This installs every skill except `example-skill`. They come as one plugin because some
+call others (`bug-sweep` uses `issue-workflow`, which uses `pr-workflow`). Run them by
+their plugin name, such as `/white-oak-ai-hub:pr-workflow`.
+
+To get updates automatically, run `/plugin`, open **Marketplaces**, select `white-oak-ai`
+and turn on auto-update. Otherwise run `claude plugin update white-oak-ai-hub@white-oak-ai`
+in your shell. The plugin follows `main`: every merged commit counts as a new version.
+
+An update replaces the plugin's folder, so don't keep `environment.local.yaml` or
+`references/environment.md` inside it. Put project settings in the project.
+
+**Symlink.** Claude Code also reads `~/.claude/skills/` (every project on this machine)
+and `.claude/skills/` inside a project (that project only, shared with anyone who clones
+it). Link to this repo and your edits apply right away:
 
 ```bash
 mkdir -p ~/.claude/skills
@@ -67,7 +91,8 @@ mkdir -p ~/.claude/skills
 for s in skills/*/; do ln -sfn "$PWD/$s" ~/.claude/skills/"$(basename "$s")"; done
 ```
 
-Start a new Claude Code session afterward so it loads the skills.
+Run the loop again after adding a skill. Start a new Claude Code session afterward so it
+loads the skills.
 
 ### Claude apps (web, desktop, mobile)
 
@@ -178,6 +203,7 @@ ln -s "$PWD/skills/pr-workflow/agents/senior-code-reviewer.md" ~/.claude/agents/
 
 ```
 white-oak-ai-hub/
+├── .claude-plugin/         # Claude Code plugin and marketplace manifests
 ├── skills/
 │   └── <skill-name>/
 │       ├── SKILL.md        # required: frontmatter + instructions
@@ -208,6 +234,7 @@ white-oak-ai-hub/
     ├── check-packaging.sh  # build every skill zip and check its layout
     ├── check-permissions.sh # check scripts are executable and _libs aren't
     ├── check-version.sh    # check VERSION matches a dated CHANGELOG section
+    ├── check-plugin.sh     # check the plugin lists every skill
     ├── release-notes.sh    # print one version's CHANGELOG section
     └── package-skill.sh    # zip a skill for upload to the Claude apps
 ```
@@ -231,7 +258,8 @@ white-oak-ai-hub/
 ./scripts/new-skill.sh my-new-skill
 ```
 
-Then edit `skills/my-new-skill/SKILL.md`.
+Then edit `skills/my-new-skill/SKILL.md` and add `./skills/my-new-skill` to `skills` in
+`.claude-plugin/marketplace.json`, so the plugin installs it. CI fails if you forget.
 
 ## SKILL.md rules
 
@@ -257,6 +285,7 @@ git ls-files -z '*.sh' | xargs -0 shellcheck -x # shell lint (config in .shellch
 ./scripts/check-permissions.sh                  # scripts +x, _lib files not
 ./scripts/check-packaging.sh                    # every skill zips as <name>/SKILL.md
 ./scripts/check-version.sh                      # VERSION matches CHANGELOG.md
+./scripts/check-plugin.sh                       # the plugin lists every skill
 bats tests/                                     # skill script tests, fake gh (see tests/README.md)
 gitleaks git --config .gitleaks.toml --log-opts="origin/main..HEAD" .  # secret scan of your commits
 ```

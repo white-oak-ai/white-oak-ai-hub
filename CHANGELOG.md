@@ -14,6 +14,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ### Added
 
+- **All skills:** the hub installs as a Claude Code plugin, `white-oak-ai-hub@white-oak-ai`, with CI checking that it lists every skill.
 - **SDLC guide:** a release-tag ruleset template (`templates/sdlc/tags-ruleset.json`) and the repository settings every public White Oak AI repository applies (#51).
 - **`issue-workflow`:** renames the chat to `#<n> <issue title>` once it claims an issue (not when running as a delegated worker), so sessions are easy to tell apart (#53).
 

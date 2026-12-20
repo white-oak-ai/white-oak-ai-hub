@@ -1,0 +1,25 @@
+{
+  "name": "white-oak-ai",
+  "owner": {
+    "name": "White Oak AI"
+  },
+  "description": "Shared Claude skills from White Oak AI.",
+  "plugins": [
+    {
+      "name": "white-oak-ai-hub",
+      "source": "./",
+      "description": "All White Oak AI Hub skills. They ship together because some call others.",
+      "skills": [
+        "./skills/bug-sweep",
+        "./skills/feature-to-issues",
+        "./skills/ios-asc-release",
+        "./skills/issue-workflow",
+        "./skills/pr-workflow",
+        "./skills/quality-audit",
+        "./skills/release-brief",
+        "./skills/resolve-parent-issue",
+        "./skills/sdlc-kpis"
+      ]
+    }
+  ]
+}

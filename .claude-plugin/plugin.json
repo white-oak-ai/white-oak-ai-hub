@@ -1,0 +1,12 @@
+{
+  "name": "white-oak-ai-hub",
+  "displayName": "White Oak AI Hub",
+  "description": "White Oak AI's shared skills for planning, issues, pull requests, quality audits, iOS releases and delivery KPIs.",
+  "author": {
+    "name": "White Oak AI",
+    "url": "https://github.com/white-oak-ai"
+  },
+  "homepage": "https://github.com/white-oak-ai/white-oak-ai-hub#readme",
+  "repository": "https://github.com/white-oak-ai/white-oak-ai-hub",
+  "license": "Apache-2.0"
+}
