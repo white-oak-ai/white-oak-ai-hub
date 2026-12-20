@@ -5,7 +5,7 @@ set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0
 count=0
-max_lines=500  # README: keep a SKILL.md under ~500 lines, long material goes in references/
+max_lines=500  # README: SKILL.md hard limit; long material goes in references/
 
 for dir in "$root"/skills/*/; do
   [[ -d "$dir" ]] || continue
