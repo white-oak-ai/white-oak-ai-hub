@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Check every skills/*/SKILL.md for required frontmatter.
+# Check every skills/*/SKILL.md for required frontmatter and the 500-line size limit.
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 fail=0
 count=0
+max_lines=500  # README: SKILL.md hard limit; long material goes in references/
 
 for dir in "$root"/skills/*/; do
   [[ -d "$dir" ]] || continue
@@ -30,6 +31,12 @@ for dir in "$root"/skills/*/; do
   if (( ${#name} > 64 )); then echo "✗ $folder: name over 64 chars"; fail=1; fi
   if [[ -z "$desc" ]]; then echo "✗ $folder: missing description"; fail=1; fi
   if (( ${#desc} > 1024 )); then echo "✗ $folder: description over 1024 chars"; fail=1; fi
+
+  lines="$(wc -l <"$file")"
+  if (( lines > max_lines )); then
+    echo "✗ $folder: SKILL.md is $lines lines (limit $max_lines); move long material into references/ and link to it"
+    fail=1
+  fi
 
   [[ $fail -eq 0 ]] && echo "✓ $folder"
   (( before )) && fail=1
