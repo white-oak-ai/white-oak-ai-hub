@@ -238,7 +238,7 @@ Then edit `skills/my-new-skill/SKILL.md`.
 - Frontmatter needs `name` and `description`.
 - `name`: lowercase letters, numbers and hyphens; must match the folder name; max 64 chars.
 - `description`: what the skill does **and when to use it** — this is what decides whether Claude picks it up. Max 1024 chars.
-- Keep the body under 500 lines; `scripts/validate.sh` fails CI above that. Move long reference material into `references/` and link to it.
+- Keep the body to at most 500 lines; `scripts/validate.sh` fails CI above that. Move long reference material into `references/` and link to it.
 
 ## Validating
 
