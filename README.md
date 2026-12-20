@@ -69,6 +69,50 @@ for s in skills/*/; do ln -sfn "$PWD/$s" ~/.claude/skills/"$(basename "$s")"; do
 
 Start a new Claude Code session afterward so it loads the skills.
 
+**Keep the links current after `git pull`.** The loop above only links the skills that
+exist when you run it. To pick up new skills (and drop links to removed ones)
+automatically, save this as a script outside the repo, for example
+`~/.claude/sync-hub-skills.sh`, and set `HUB` to where you cloned the hub. Use the same
+path your existing links use (the cleanup compares link targets as text), or re-run the
+link loop from `HUB` first so they match:
+
+```bash
+#!/usr/bin/env bash
+set -eu
+HUB=/path/to/white-oak-ai-hub
+[ -d "$HUB/skills" ] || { echo "HUB not found: $HUB" >&2; exit 1; }
+mkdir -p ~/.claude/skills
+# link every skill in the hub
+for s in "$HUB"/skills/*/; do
+  ln -sfn "${s%/}" ~/.claude/skills/"$(basename "$s")"
+done
+# drop links that now dangle, such as a skill removed from the hub
+for l in ~/.claude/skills/*; do
+  [ -L "$l" ] && [ ! -e "$l" ] || continue
+  case "$(readlink "$l")" in "$HUB"/*) rm "$l" ;; esac
+done
+```
+
+Make it executable (`chmod +x ~/.claude/sync-hub-skills.sh`), then add a hook for each of
+`post-merge`, `post-rewrite` and `post-checkout` in `$HUB/.git/hooks/` that calls it, and
+make each hook executable too:
+
+```bash
+#!/usr/bin/env bash
+~/.claude/sync-hub-skills.sh
+```
+
+- `post-merge` covers a plain `git pull`, `post-rewrite` covers `git pull --rebase`, and
+  `post-checkout` covers switching branches or tags. Leave out `post-checkout` if you only
+  stay on `main`.
+- Hooks live in `.git/hooks/`, which git doesn't track. Install them in the clone that
+  `HUB` points to, and again if you reclone. If you already have one of these hooks, add
+  the call to it rather than replacing it. Git ignores `.git/hooks/` if `core.hooksPath`
+  is set.
+- The cleanup only removes broken links that point into `$HUB`. Other entries in
+  `~/.claude/skills/` are left alone.
+- Start a new Claude Code session after a pull that adds skills.
+
 ### Claude apps (web, desktop, mobile)
 
 1. Download `<skill>.zip` from the
