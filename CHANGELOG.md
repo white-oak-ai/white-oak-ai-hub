@@ -14,6 +14,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ### Added
 
+- **`issue-workflow`:** deletes the PR's remote branch when it closes an issue out, new `delete-pr-branch.sh` (`close-issue.sh --keep-branch` opts out). It skips forks, the default and base branches, and branches other open PRs use, and does nothing if the repository already deleted it (#59).
 - **SDLC guide:** a release-tag ruleset template (`templates/sdlc/tags-ruleset.json`) and the repository settings every public White Oak AI repository applies (#51).
 - **`issue-workflow`:** renames the chat to `#<n> <issue title>` once it claims an issue (not when running as a delegated worker), so sessions are easy to tell apart (#53).
 - **CI:** `scripts/validate.sh` now fails when a `SKILL.md` is over 500 lines and suggests moving the material into `references/` (#12).

@@ -210,6 +210,23 @@ Write a 2–4 line summary of what changed to `<wf>/summary.md`.
 It refuses unless the PR is merged, then comments with the PR and merge commit, removes
 the in-progress label, and closes the issue as completed if the merge didn't already.
 
+Finally it deletes the PR's remote branch (`<skill-dir>/scripts/delete-pr-branch.sh`),
+since the work is merged. It only does so when that is safe: the branch is in this repo
+(not a fork), isn't the default or base branch, and no other open PR uses it. A
+repository that deletes head branches on merge has usually removed it already, which is
+fine. A failed delete is a warning, not an error. Pass `--keep-branch` to leave it, for
+example when the user wants to keep it. Only branches this run's PR came from are
+deleted; never delete a branch you didn't create (SDLC rule 9).
+
+The local branch is `pr-workflow`'s job, and it already removes it after the merge. Check
+`git branch --list <branch>`: if it is still there, `pr-workflow` kept it for a reason
+(extra local commits, or checked out in another worktree). Leave it and say so in the
+report.
+
+When a backport PR (step 6b) merges, clean up its branch the same way:
+`<skill-dir>/scripts/delete-pr-branch.sh <backport-pr>`. `close-issue.sh` only handles
+the main PR.
+
 **If the PR didn't merge** (left open by `pr-workflow`: self-review only, open
 pushed-back threads, failing CI, round limit, branch protection, auto-merge off), don't
 close the issue. Leave it assigned and labeled, since the work is in flight, and post a
@@ -218,6 +235,8 @@ status comment:
 ```bash
 gh api -X POST repos/<owner>/<repo>/issues/<n>/comments -f body="PR #<pr> is open and ready for a human: <what's needed to merge it>."
 ```
+
+Keep the branch too: it holds the only copy of the work.
 
 ## 8. Report back
 
@@ -228,4 +247,5 @@ Give the user:
 - what you changed and how you verified it
 - the PR link and the `pr-workflow` outcome (merged or open, reviewer, rounds, CI)
 - the issue's final state: closed, or open and still in progress, with what's needed
+- which branches were deleted, and any kept and why
 - anything you noticed but left out of scope

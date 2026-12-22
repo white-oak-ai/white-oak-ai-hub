@@ -147,6 +147,150 @@ merged_pr='{"merged":true,"state":"closed","merge_commit_sha":"abcdef1234567890a
   assert_not_called "PATCH"
 }
 
+# --- delete-pr-branch.sh and close-issue.sh's branch cleanup -----------------------
+
+merged_branch_pr='{"merged":true,"state":"closed","merge_commit_sha":"abcdef1234567890abcdef1234567890abcdef12","base":{"ref":"main"},"head":{"ref":"fix/9-thing","repo":{"full_name":"acme/widgets"}}}'
+
+# A merged same-repo PR whose branch still exists and that no other open PR uses.
+branch_setup() {
+  fixture GET "$REPO/pulls/12" "$merged_branch_pr"
+  fixture GET "$REPO" '{"default_branch":"main"}'
+  fixture GET "$REPO/pulls" '[]'
+  fixture GET "$REPO/git/ref/heads/fix/9-thing" '{"ref":"refs/heads/fix/9-thing"}'
+}
+
+@test "branch: deletes the merged PR's remote branch" {
+  branch_setup
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"deleted branch"* ]]
+  assert_called "DELETE $REPO/git/refs/heads/fix/9-thing"
+}
+
+@test "branch: refuses an unmerged PR with exit 2 and no writes" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" '{"merged":false,"state":"open","head":{"ref":"fix/9-thing","repo":{"full_name":"acme/widgets"}},"base":{"ref":"main"}}'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 2 ]
+  assert_no_writes
+}
+
+@test "branch: exits 1 with no writes when the PR can't be read" {
+  fixture_error GET "$REPO/pulls/12"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 1 ]
+  assert_no_writes
+}
+
+@test "branch: does nothing when the repository already deleted it" {
+  branch_setup
+  fixture_error GET "$REPO/git/ref/heads/fix/9-thing"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already gone"* ]]
+  assert_no_writes
+}
+
+@test "branch: keeps a branch that lives in a fork" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" "${merged_branch_pr/acme\/widgets/someone\/widgets}"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"not in acme/widgets"* ]]
+  assert_no_writes
+}
+
+@test "branch: keeps a PR whose fork was deleted" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" '{"merged":true,"base":{"ref":"main"},"head":{"ref":"fix/9-thing","repo":null}}'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  assert_no_writes
+}
+
+@test "branch: never deletes the default branch" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" '{"merged":true,"base":{"ref":"release"},"head":{"ref":"main","repo":{"full_name":"acme/widgets"}}}'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"default branch"* ]]
+  assert_no_writes
+}
+
+@test "branch: never deletes the PR's base branch" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" '{"merged":true,"base":{"ref":"fix/9-thing"},"head":{"ref":"fix/9-thing","repo":{"full_name":"acme/widgets"}}}'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"base branch"* ]]
+  assert_no_writes
+}
+
+@test "branch: keeps a branch another open PR still uses" {
+  branch_setup
+  fixture GET "$REPO/pulls" '[{"number":13}]'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"open PR(s) still use it"* ]]
+  assert_no_writes
+}
+
+@test "branch: keeps the branch when it can't check for other open PRs" {
+  branch_setup
+  fixture_error GET "$REPO/pulls"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  assert_no_writes
+}
+
+@test "branch: keeps the branch when it can't confirm the default branch" {
+  branch_setup
+  fixture_error GET "$REPO"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  assert_no_writes
+}
+
+@test "branch: a failed delete warns but still exits 0" {
+  branch_setup
+  fixture_error DELETE "$REPO/git/refs/heads/fix/9-thing"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"couldn't delete branch"* ]]
+}
+
+@test "close: deletes the merged PR's branch after closing the issue" {
+  branch_setup
+  run "$IW/close-issue.sh" 9 12
+  [ "$status" -eq 0 ]
+  assert_called "PATCH $REPO/issues/9 state=closed state_reason=completed"
+  assert_called "DELETE $REPO/git/refs/heads/fix/9-thing"
+}
+
+@test "close: --keep-branch leaves the branch alone" {
+  branch_setup
+  run "$IW/close-issue.sh" 9 12 --keep-branch
+  [ "$status" -eq 0 ]
+  assert_called "PATCH $REPO/issues/9"
+  assert_not_called "DELETE $REPO/git/refs"
+}
+
+@test "close: a branch that can't be deleted doesn't fail the close" {
+  branch_setup
+  fixture_error DELETE "$REPO/git/refs/heads/fix/9-thing"
+  run "$IW/close-issue.sh" 9 12
+  [ "$status" -eq 0 ]
+  assert_called "PATCH $REPO/issues/9"
+}
+
+@test "close: an unmerged PR deletes no branch" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" '{"merged":false,"state":"open"}'
+  run "$IW/close-issue.sh" 9 12
+  [ "$status" -eq 2 ]
+  assert_not_called "DELETE"
+}
+
 # --- release-issue.sh -------------------------------------------------------------
 
 @test "release: removes the label, unassigns me and explains why" {
