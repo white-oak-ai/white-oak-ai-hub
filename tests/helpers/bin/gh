@@ -8,6 +8,8 @@
 #   GET repos/acme/widgets/issues/9?per_page=100  ->  GET_repos_acme_widgets_issues_9.json
 # If <key>.exit exists, gh prints an HTTP error and exits with that code instead.
 # With no fixture, reads (GET, graphql) fail like a 404; writes answer "{}".
+# A fixture for the full path including its query string (see fixture_full in common.bash)
+# is used in preference to the query-less one.
 # Bodies passed as `-F body=@file` are appended to $GH_LOG.bodies.
 set -uo pipefail
 
@@ -50,6 +52,9 @@ for f in "${fields[@]}"; do
 done
 
 p="${path%%\?*}"; key="${method}_${p//[^A-Za-z0-9]/_}"
+# A fixture keyed on the full path, query string included, wins over the query-less one.
+fullkey="${method}_${path//[^A-Za-z0-9]/_}"
+if [[ "$path" == *\?* && ( -f "$fixtures/$fullkey.json" || -f "$fixtures/$fullkey.exit" ) ]]; then key="$fullkey"; fi
 if [[ -f "$fixtures/$key.exit" ]]; then
   echo "gh: fake HTTP error for $method $path" >&2
   exit "$(cat "$fixtures/$key.exit")"
