@@ -50,14 +50,18 @@ for side in head base; do
   [[ "${open:-0}" == "0" ]] || skip "$open open PR(s) still use it as their $side."
 done
 
-if ! gh api "repos/$owner_repo/git/ref/heads/$head_ref" >/dev/null 2>&1; then
+# Encode each path segment (git allows "#" and "%" in branch names) but keep the "/".
+ref_path="$(jq -rn --arg s "$head_ref" '$s | split("/") | map(@uri) | join("/")')"
+
+if ! err="$(gh api "repos/$owner_repo/git/ref/heads/$ref_path" 2>&1 >/dev/null)"; then
+  [[ "$err" == *"404"* ]] || skip "couldn't confirm it still exists (${err:-no error text})."
   echo "branch already gone: \`$head_ref\`"
   exit 0
 fi
 
-if gh api -X DELETE "repos/$owner_repo/git/refs/heads/$head_ref" >/dev/null 2>&1; then
+if err="$(gh api -X DELETE "repos/$owner_repo/git/refs/heads/$ref_path" 2>&1 >/dev/null)"; then
   echo "deleted branch: \`$head_ref\`"
 else
-  echo "Warning: couldn't delete branch \`$head_ref\` (protected, or no permission). Left in place." >&2
+  echo "Warning: couldn't delete branch \`$head_ref\` (${err:-no error text}). Left in place." >&2
 fi
 exit 0

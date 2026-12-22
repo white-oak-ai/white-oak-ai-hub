@@ -184,11 +184,29 @@ branch_setup() {
 
 @test "branch: does nothing when the repository already deleted it" {
   branch_setup
-  fixture_error GET "$REPO/git/ref/heads/fix/9-thing"
+  rm "$GH_FIXTURES/$(_key GET "$REPO/git/ref/heads/fix/9-thing").json"   # the ref 404s
   run "$IW/delete-pr-branch.sh" 12
   [ "$status" -eq 0 ]
   [[ "$output" == *"already gone"* ]]
   assert_no_writes
+}
+
+@test "branch: keeps the branch when it can't tell whether it still exists" {
+  branch_setup
+  fixture_error GET "$REPO/git/ref/heads/fix/9-thing"   # not a 404
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"couldn't confirm it still exists"* ]]
+  assert_no_writes
+}
+
+@test "branch: encodes odd characters in the branch name but keeps the slashes" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" "${merged_branch_pr/fix\/9-thing/fix\/9#a%b}"
+  fixture GET "$REPO/git/ref/heads/fix/9%23a%25b" '{"ref":"refs/heads/fix/9#a%b"}'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  assert_called "DELETE $REPO/git/refs/heads/fix/9%23a%25b"
 }
 
 @test "branch: keeps a branch that lives in a fork" {
@@ -226,12 +244,30 @@ branch_setup() {
   assert_no_writes
 }
 
-@test "branch: keeps a branch another open PR still uses" {
+@test "branch: checks open PRs on the branch as head and as base before deleting" {
   branch_setup
-  fixture GET "$REPO/pulls" '[{"number":13}]'
   run "$IW/delete-pr-branch.sh" 12
   [ "$status" -eq 0 ]
-  [[ "$output" == *"open PR(s) still use it"* ]]
+  assert_called "GET $REPO/pulls?state=open&head=acme:fix%2F9-thing"
+  assert_called "GET $REPO/pulls?state=open&base=fix%2F9-thing"
+  assert_called "DELETE $REPO/git/refs/heads/fix/9-thing"
+}
+
+@test "branch: keeps a branch another open PR uses as its head" {
+  branch_setup
+  fixture_full GET "$REPO/pulls?state=open&head=acme:fix%2F9-thing&per_page=100" '[{"number":13}]'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"open PR(s) still use it as their head"* ]]
+  assert_no_writes
+}
+
+@test "branch: keeps a branch another open PR uses as its base" {
+  branch_setup
+  fixture_full GET "$REPO/pulls?state=open&base=fix%2F9-thing&per_page=100" '[{"number":13}]'
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"open PR(s) still use it as their base"* ]]
   assert_no_writes
 }
 
@@ -257,6 +293,7 @@ branch_setup() {
   run "$IW/delete-pr-branch.sh" 12
   [ "$status" -eq 0 ]
   [[ "$output" == *"couldn't delete branch"* ]]
+  [[ "$output" == *"fake HTTP error"* ]]   # gh's own error text is passed along
 }
 
 @test "close: deletes the merged PR's branch after closing the issue" {

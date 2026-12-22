@@ -214,9 +214,10 @@ Finally it deletes the PR's remote branch (`<skill-dir>/scripts/delete-pr-branch
 since the work is merged. It only does so when that is safe: the branch is in this repo
 (not a fork), isn't the default or base branch, and no other open PR uses it. A
 repository that deletes head branches on merge has usually removed it already, which is
-fine. A failed delete is a warning, not an error. Pass `--keep-branch` to leave it, for
-example when the user wants to keep it. Only branches this run's PR came from are
-deleted; never delete a branch you didn't create (SDLC rule 9).
+fine. A failed delete is a warning, not an error. The script can't tell who created the
+branch, so you decide: pass `--keep-branch` if this run didn't create it (for example,
+`pr-workflow` reused an existing PR on a branch someone else pushed), or if the user wants
+to keep it. Never delete a branch you didn't create (SDLC rule 9).
 
 The local branch is `pr-workflow`'s job, and it already removes it after the merge. Check
 `git branch --list <branch>`: if it is still there, `pr-workflow` kept it for a reason
