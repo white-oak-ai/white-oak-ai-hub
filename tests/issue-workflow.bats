@@ -200,6 +200,16 @@ branch_setup() {
   assert_no_writes
 }
 
+@test "branch: a lookup failure that merely mentions 404 isn't taken for a missing branch" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" "${merged_branch_pr/fix\/9-thing/fix\/404-page}"
+  fixture_error GET "$REPO/git/ref/heads/fix/404-page"   # the fake's error text contains "404" (in the path) but not "HTTP 404"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"couldn't confirm it still exists"* ]]
+  assert_no_writes
+}
+
 @test "branch: encodes odd characters in the branch name but keeps the slashes" {
   branch_setup
   fixture GET "$REPO/pulls/12" "${merged_branch_pr/fix\/9-thing/fix\/9#a%b}"

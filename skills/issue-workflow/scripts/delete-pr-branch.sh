@@ -54,7 +54,7 @@ done
 ref_path="$(jq -rn --arg s "$head_ref" '$s | split("/") | map(@uri) | join("/")')"
 
 if ! err="$(gh api "repos/$owner_repo/git/ref/heads/$ref_path" 2>&1 >/dev/null)"; then
-  [[ "$err" == *"404"* ]] || skip "couldn't confirm it still exists (${err:-no error text})."
+  [[ "$err" == *"HTTP 404"* ]] || skip "couldn't confirm it still exists (${err:-no error text})."
   echo "branch already gone: \`$head_ref\`"
   exit 0
 fi
