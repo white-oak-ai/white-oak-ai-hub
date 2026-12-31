@@ -2,7 +2,7 @@
 
 A [bats](https://bats-core.readthedocs.io/) suite for the skill scripts that write to
 GitHub (claiming, releasing and closing issues, and waiting for checks and merging PRs),
-and for release-brief's read-only scripts, which must never write.
+for release-brief's read-only scripts, which must never write, and for ios-asc-release's release check.
 It runs in CI with no GitHub token.
 
 ```bash
