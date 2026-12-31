@@ -57,24 +57,18 @@ jobs:
 
       - name: Install ASC CLI
         run: |
-          which asc || brew install apple/apple/asc || brew install asc-cli
+          which asc || brew install asc
 
-      - name: Upload IPA to App Store Connect
+      # Uploads, waits for processing and adds the build to the group. Internal
+      # groups that already get every build are skipped.
+      - name: Upload IPA & Distribute to Internal Testers
         run: |
-          asc builds upload \
+          asc publish testflight \
             --app "${{ env.APP_ID }}" \
-            --file "$RUNNER_TEMP/build/${{ env.SCHEME }}.ipa"
-
-      - name: Wait for Processing & Distribute to Internal Testers
-        run: |
-          asc builds wait-for-processing \
-            --app "${{ env.APP_ID }}" \
-            --build-number "${{ github.run_number }}"
-
-          asc testflight groups add-build \
+            --ipa "$RUNNER_TEMP/build/${{ env.SCHEME }}.ipa" \
             --group "App Store Connect Users" \
-            --app "${{ env.APP_ID }}" \
-            --build-number "${{ github.run_number }}"
+            --wait \
+            --timeout 45m
 
       - name: Clean Up Keychain
         if: always()

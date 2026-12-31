@@ -1,6 +1,6 @@
 # App Store Connect (asc) CLI Command Reference
 
-This reference documents the subcommands and usage patterns for Apple's App Store Connect CLI (`asc`) across the complete iOS release lifecycle.
+This reference documents the subcommands and usage patterns for Apple's App Store Connect CLI (`asc`) across the complete iOS release lifecycle. Install with `brew install asc`. Checked against `asc` 7.19.2; run `asc <command> --help` to confirm flags on your version.
 
 ---
 
@@ -14,12 +14,12 @@ Set these variables in CI (or your local environment) to authenticate without pa
 ```bash
 export ASC_KEY_ID="XXXXXXXXXX"
 export ASC_ISSUER_ID="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-export ASC_PRIVATE_KEY_PATH="~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+export ASC_PRIVATE_KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
 ```
 
-Alternatively, `asc` supports standard flag options:
+Alternatively, on your own machine, store the key once in the keychain:
 ```bash
-asc --key-id "$ASC_KEY_ID" --issuer-id "$ASC_ISSUER_ID" --private-key-path "$ASC_PRIVATE_KEY_PATH" <subcommand>
+asc auth login --name "MyKey" --key-id "$ASC_KEY_ID" --issuer-id "$ASC_ISSUER_ID" --private-key "$ASC_PRIVATE_KEY_PATH"
 ```
 
 ---
@@ -31,7 +31,7 @@ Upload a signed `.ipa` archive to App Store Connect:
 ```bash
 asc builds upload \
   --app "<APP_APPLE_ID>" \
-  --file "path/to/MyApp.ipa"
+  --ipa "path/to/MyApp.ipa"
 ```
 
 ### Check Build Status
@@ -39,16 +39,19 @@ Query the status of uploaded builds (e.g., `PROCESSING`, `VALID`, `FAILED`):
 ```bash
 asc builds list \
   --app "<APP_APPLE_ID>" \
+  --processing-state all \
+  --sort -uploadedDate \
   --limit 5
 ```
 
 ### Wait for Processing
 Apple processes uploaded builds (symbol extraction, bitcode/asset validation, encryption checks) before they can be assigned to TestFlight:
 ```bash
-asc builds wait-for-processing \
+asc builds wait \
   --app "<APP_APPLE_ID>" \
   --build-number "<BUILD_NUMBER>" \
-  --timeout 1800 # 30 minute timeout
+  --platform IOS \
+  --timeout 30m
 ```
 
 ---
@@ -62,12 +65,23 @@ Internal groups consist of App Store Connect team members. Builds assigned to in
 asc testflight groups list --app "<APP_APPLE_ID>"
 ```
 
-### Add Build to Internal Group
+### Upload and Add to an Internal Group
+Uploads, waits for processing and assigns the build. Internal groups that already get every build are skipped:
 ```bash
-asc testflight groups add-build \
-  --group "App Store Connect Users" \
+asc publish testflight \
   --app "<APP_APPLE_ID>" \
-  --build-number "<BUILD_NUMBER>"
+  --ipa "path/to/MyApp.ipa" \
+  --group "App Store Connect Users" \
+  --wait
+```
+
+To add an already uploaded build to a group:
+```bash
+asc builds add-groups \
+  --app "<APP_APPLE_ID>" \
+  --build-number "<BUILD_NUMBER>" \
+  --platform IOS \
+  --group "<GROUP_NAME_OR_ID>"
 ```
 
 ---
@@ -76,36 +90,24 @@ asc testflight groups add-build \
 
 External groups allow public beta testing (up to 10,000 testers via public link or email invitation). The first build for each marketing version (`CFBundleShortVersionString`) submitted to an external group requires **TestFlight Beta Review**.
 
-### Set "What to Test" Notes
-Before submitting for beta review or assigning to external groups, release notes must be provided:
+### Promote a Build to an External Group
+Sets "What to Test", adds the build to the group and submits it for beta review:
 ```bash
-asc testflight builds set-test-info \
+asc publish testflight \
   --app "<APP_APPLE_ID>" \
   --build-number "<BUILD_NUMBER>" \
-  --locale "en-US" \
-  --whats-new "Resolved login crash and improved performance on iPad."
-```
-
-### Add Build to External Group
-```bash
-asc testflight groups add-build \
+  --platform IOS \
   --group "Public Beta" \
-  --app "<APP_APPLE_ID>" \
-  --build-number "<BUILD_NUMBER>"
-```
-
-### Submit for TestFlight Beta Review
-```bash
-asc testflight beta-reviews submit \
-  --app "<APP_APPLE_ID>" \
-  --build-number "<BUILD_NUMBER>"
+  --test-notes "Resolved login crash and improved performance on iPad." \
+  --locale "en-US" \
+  --wait \
+  --submit \
+  --confirm
 ```
 
 ### Monitor Beta Review Status
 ```bash
-asc testflight beta-reviews status \
-  --app "<APP_APPLE_ID>" \
-  --build-number "<BUILD_NUMBER>"
+asc testflight review submissions list --app "<APP_APPLE_ID>"
 ```
 
 ---
@@ -118,16 +120,20 @@ Create a new version container if it does not already exist:
 asc versions create \
   --app "<APP_APPLE_ID>" \
   --version "1.2.0" \
-  --platform IOS
+  --platform IOS \
+  --if-exists skip
 ```
 
 ### Set Release Notes ("What's New in This Version")
+One call per locale. An app's first version has no What's New field. List the version's locales first:
 ```bash
-asc versions set-release-notes \
+asc localizations list --app "<APP_APPLE_ID>" --version "1.2.0" --platform IOS
+asc localizations update \
   --app "<APP_APPLE_ID>" \
   --version "1.2.0" \
+  --platform IOS \
   --locale "en-US" \
-  --text "Exciting new features and stability enhancements."
+  --whats-new "Exciting new features and stability enhancements."
 ```
 
 ### Attach Processed Build to Version
@@ -135,21 +141,23 @@ asc versions set-release-notes \
 asc versions attach-build \
   --app "<APP_APPLE_ID>" \
   --version "1.2.0" \
+  --platform IOS \
   --build-number "<BUILD_NUMBER>"
 ```
 
 ### Enable Phased Release (7-Day Rollout)
-Recommended for production to mitigate undetected regressions:
+Recommended for production to mitigate undetected regressions. Phased release commands take the version ID, not the version string. The rollout starts when the version is released:
 ```bash
-asc versions set-phased-release \
-  --app "<APP_APPLE_ID>" \
-  --version "1.2.0" \
-  --state ACTIVE
+asc versions list --app "<APP_APPLE_ID>" --version "1.2.0" --platform IOS
+asc versions phased-release create --version-id "<VERSION_ID>"
 ```
 
 ### Submit for App Store Review
 ```bash
-asc versions submit-for-review \
+asc review submit \
   --app "<APP_APPLE_ID>" \
-  --version "1.2.0"
+  --version "1.2.0" \
+  --platform IOS \
+  --build-number "<BUILD_NUMBER>" \
+  --confirm
 ```

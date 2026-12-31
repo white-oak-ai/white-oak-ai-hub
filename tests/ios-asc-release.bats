@@ -95,3 +95,10 @@ issue() { printf '{"number":%s,"title":"%s","labels":[{"name":"%s"}]}' "$1" "$2"
   "$HUB_ROOT/skills/ios-asc-release/scripts/scaffold-ios-release.sh" --target "$BATS_TEST_TMPDIR/app"
   [ -x "$BATS_TEST_TMPDIR/app/ci/check-release-issues.sh" ]
 }
+
+# CI has no `asc`, so this holds the line on spellings the CLI rejects. Check new
+# commands against `asc <command> --help`.
+@test "no asc commands or flags that the CLI rejects" {
+  run grep -rnE 'asc (builds wait-for-processing|testflight (builds|beta-reviews|groups add-build)|versions (set-release-notes|set-phased-release|submit-for-review))|^ *--(json|file)( |$)' "$HUB_ROOT/skills/ios-asc-release"
+  [ "$status" -eq 1 ]
+}
