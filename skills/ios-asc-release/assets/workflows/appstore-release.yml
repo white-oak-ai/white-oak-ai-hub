@@ -94,16 +94,41 @@ jobs:
             --platform IOS \
             --if-exists skip
 
-      # Updates the en-US listing only. Apps with more locales need one call per
-      # locale, and an app's first version has no What's New field.
+      # Fills What's New in every locale of the version where it is empty, so
+      # text already written in App Store Connect is kept. An app's first
+      # version has no What's New field.
       - name: Set Release Notes
+        env:
+          VERSION: ${{ steps.vars.outputs.VERSION }}
+          NOTES: ${{ steps.vars.outputs.NOTES }}
         run: |
-          asc localizations update \
+          set -euo pipefail
+
+          COUNT=$(asc versions list \
             --app "${{ env.APP_ID }}" \
-            --version "${{ steps.vars.outputs.VERSION }}" \
             --platform IOS \
-            --locale en-US \
-            --whats-new "${{ steps.vars.outputs.NOTES }}"
+            --paginate \
+            --output json | jq -er '.data | length')
+          if [ "$COUNT" -le 1 ]; then
+            echo "First version of the app: no What's New to set."
+            exit 0
+          fi
+
+          LOCALES=$(asc localizations list \
+            --app "${{ env.APP_ID }}" \
+            --version "$VERSION" \
+            --platform IOS \
+            --paginate \
+            --output json | jq -r '.data[] | select((.attributes.whatsNew // "") == "") | .attributes.locale')
+
+          for LOCALE in $LOCALES; do
+            asc localizations update \
+              --app "${{ env.APP_ID }}" \
+              --version "$VERSION" \
+              --platform IOS \
+              --locale "$LOCALE" \
+              --whats-new "$NOTES"
+          done
 
       - name: Attach Build to App Store Version
         run: |

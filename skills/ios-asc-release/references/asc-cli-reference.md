@@ -125,8 +125,9 @@ asc versions create \
 ```
 
 ### Set Release Notes ("What's New in This Version")
-One call per locale. An app's first version has no What's New field:
+One call per locale. An app's first version has no What's New field. List the version's locales first:
 ```bash
+asc localizations list --app "<APP_APPLE_ID>" --version "1.2.0" --platform IOS
 asc localizations update \
   --app "<APP_APPLE_ID>" \
   --version "1.2.0" \

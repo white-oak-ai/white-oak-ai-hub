@@ -158,7 +158,7 @@ This installs:
   - `release_override` (optional): the owner's reason for releasing with open blocker issues.
 - **What happens**:
   1. `asc versions create --if-exists skip` creates the version container if needed.
-  2. `asc localizations update --whats-new` sets the `en-US` release notes (add a call for each other locale; an app's first version has no What's New field).
+  2. `asc localizations update --whats-new` sets the release notes in every locale where What's New is still empty; text already written in App Store Connect is kept. Skipped for an app's first version, which has no What's New field.
   3. `asc versions attach-build` attaches the specified build.
   4. `asc versions phased-release create` sets up the 7-day phased rollout, which starts when the version is released.
   5. `asc review submit --confirm` submits the app to App Store Review.
