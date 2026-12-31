@@ -193,6 +193,8 @@ Do this before every external TestFlight promotion and App Store submission. Don
    Exit 0 means no blockers, 2 means blockers are open, 1 means the issues couldn't be read, which also stops the release. It lists the other open issues too: label any that is a user-reported problem and run it again.
 4. **Report to the owner** what you checked, what you found and the result. If there are blockers, stop. Only the owner decides to defer one (by removing its blocker label) or to release anyway (with `release_override`); never do either to get the check to pass.
 
+In CI, `release_override` only works for logins listed in the `RELEASE_OVERRIDE_ACTORS` repository variable (the owner sets it); if it's empty, nobody can override.
+
 The App Store workflow runs step 3 itself and stops before touching App Store Connect. Steps 1 and 2 aren't automated. After a tag-triggered run is blocked, fix or defer the issues and re-run it; to override, start it manually with `release_override`. For a project scaffolded earlier, copy `ci/check-release-issues.sh`, the workflow step and its `issues: read` permission from this skill.
 
 ---

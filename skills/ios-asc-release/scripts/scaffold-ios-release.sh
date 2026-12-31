@@ -143,6 +143,7 @@ Next Steps:
 
    - RELEASE_BLOCKER_LABELS: labels that hold an App Store release (defaults to 'bug,user-reported')
      Create the 'user-reported' label in the repository and use it for reports from users.
+   - RELEASE_OVERRIDE_ACTORS: logins allowed to use release_override (empty means nobody)
 
 4. Commit and push the created files:
    git add ${WORKFLOW_DIRS[*]} ci/

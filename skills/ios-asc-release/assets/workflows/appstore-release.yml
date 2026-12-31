@@ -47,6 +47,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_BLOCKER_LABELS: ${{ vars.RELEASE_BLOCKER_LABELS }}
           RELEASE_OVERRIDE: ${{ github.event.inputs.release_override }}
+          RELEASE_OVERRIDE_ACTORS: ${{ vars.RELEASE_OVERRIDE_ACTORS }}
         run: bash ci/check-release-issues.sh
 
       - name: Setup App Store Connect Auth

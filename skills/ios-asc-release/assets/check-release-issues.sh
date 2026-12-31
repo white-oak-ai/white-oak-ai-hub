@@ -9,6 +9,8 @@
 #   RELEASE_BLOCKER_LABELS  Comma-separated labels that block a release
 #                           (default: bug,user-reported).
 #   RELEASE_OVERRIDE        A reason for releasing anyway. Blockers are still listed.
+#   RELEASE_OVERRIDE_ACTORS Comma-separated logins allowed to override in CI (when
+#                           GITHUB_ACTOR is set). Empty means nobody can.
 #   GITHUB_REPOSITORY, GITHUB_SERVER_URL, GH_TOKEN  Set by CI.
 #
 # Exit codes: 0 no blockers (or overridden), 2 blockers are open,
@@ -21,7 +23,7 @@ repo="${GITHUB_REPOSITORY:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo) [[ $# -ge 2 ]] || die "--repo needs a value"; repo="$2"; shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -55,9 +57,9 @@ open_issues() {
         "$server/api/v1/repos/$repo/issues?state=open&type=issues&limit=50&page=$page")" || return 1
       [[ "${body##*$'\n'}" == 200 ]] || { echo "HTTP ${body##*$'\n'} from $server" >&2; return 1; }
       body="${body%$'\n'*}"
-      # An empty page ends the list; a repeated one means the server ignores "page".
-      [[ "$body" == "$previous" ]] && break
       [[ "$(jq 'length' <<<"$body")" == 0 ]] && break
+      # A repeated page means the server ignores "page", so the list is incomplete.
+      [[ "$body" != "$previous" ]] || { echo "$server repeated a page of issues" >&2; return 1; }
       pages+="$body"$'\n'
       previous="$body"
       page=$((page + 1))
@@ -94,8 +96,13 @@ echo "Open blocker issues ($blockers):"
 grep '^BLOCKER' <<<"$report" | cut -f2- | sed 's/^/  /'
 
 if [[ -n "${RELEASE_OVERRIDE:-}" ]]; then
-  echo "Releasing anyway. Override reason: $RELEASE_OVERRIDE"
-  exit 0
+  actor="${GITHUB_ACTOR:-}"
+  allowed=",$(tr -d '[:space:]' <<<"${RELEASE_OVERRIDE_ACTORS:-}" | tr '[:upper:]' '[:lower:]'),"
+  if [[ -z "$actor" || "$allowed" == *",$(tr '[:upper:]' '[:lower:]' <<<"$actor"),"* ]]; then
+    echo "Releasing anyway${actor:+ ($actor)}. Override reason: $RELEASE_OVERRIDE"
+    exit 0
+  fi
+  echo "Override refused: $actor is not listed in RELEASE_OVERRIDE_ACTORS."
 fi
 echo "Do not release: fix these, or have the owner defer them by removing the blocker label."
 exit 2

@@ -6,6 +6,7 @@ load helpers/common
 setup() {
   setup_fake_gh
   unset GITHUB_REPOSITORY GITHUB_SERVER_URL RELEASE_BLOCKER_LABELS RELEASE_OVERRIDE
+  unset GITHUB_ACTOR RELEASE_OVERRIDE_ACTORS
   CHECK="$HUB_ROOT/skills/ios-asc-release/assets/check-release-issues.sh"
 }
 
@@ -49,6 +50,24 @@ issue() { printf '{"number":%s,"title":"%s","labels":[{"name":"%s"}]}' "$1" "$2"
   [[ "$output" == *"Override reason: hotfix for a worse crash"* ]]
 }
 
+@test "release check: in CI only a listed login can override" {
+  fixture GET "$REPO/issues" "[$(issue 1 'Crash' bug)]"
+  export GITHUB_ACTOR=Owner RELEASE_OVERRIDE="hotfix"
+  run "$CHECK"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Override refused"* ]]
+  RELEASE_OVERRIDE_ACTORS="someone, owner" run "$CHECK"
+  [ "$status" -eq 0 ]
+}
+
+@test "release check: a Forgejo server that repeats a page fails closed" {
+  use_remote https://git.example.test/acme/widgets.git
+  cfixture GET "api/v1/$REPO/issues" "[$(issue 7 'Dark mode' enhancement)]"
+  run "$CHECK"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"repeated a page"* ]]
+}
+
 @test "release check: unreadable issues fail closed" {
   fixture_error GET "$REPO/issues"
   RELEASE_OVERRIDE="anything" run "$CHECK"
@@ -57,7 +76,8 @@ issue() { printf '{"number":%s,"title":"%s","labels":[{"name":"%s"}]}' "$1" "$2"
 
 @test "release check: Forgejo blockers are read with curl" {
   use_remote https://git.example.test/acme/widgets.git
-  cfixture GET "api/v1/$REPO/issues" "[$(issue 7 'Crash' bug)]"
+  cfixture GET "api/v1/$REPO/issues" '[]'
+  printf '[%s]\n' "$(issue 7 'Crash' bug)" >"$GH_FIXTURES/curl_GET_$(sed 's/[^A-Za-z0-9]/_/g' <<<"api/v1/$REPO/issues?state=open&type=issues&limit=50&page=1").json"
   run "$CHECK"
   [ "$status" -eq 2 ]
   [[ "$output" == *"#7"* ]]

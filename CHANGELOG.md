@@ -14,7 +14,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ### Added
 
-- **`ios-asc-release`:** **Breaking** for newly scaffolded or re-copied workflows: the App Store release stops while issues labeled `bug` or `user-reported` are open (new `check-release-issues.sh`, `release_override` input, `RELEASE_BLOCKER_LABELS` variable). The skill also reviews TestFlight feedback, crashes and App Store reviews before a release (#61).
+- **`ios-asc-release`:** **Breaking** for newly scaffolded or re-copied workflows: the App Store release stops while issues labeled `bug` or `user-reported` are open (new `check-release-issues.sh`, `release_override` input, `RELEASE_BLOCKER_LABELS` and `RELEASE_OVERRIDE_ACTORS` variables). The skill also reviews TestFlight feedback, crashes and App Store reviews before a release (#61).
 - **`issue-workflow`:** deletes the PR's remote branch when it closes an issue out, new `delete-pr-branch.sh` (`close-issue.sh --keep-branch` opts out). It skips forks, the default and base branches, and branches other open PRs use, and does nothing if the repository already deleted it (#59).
 - **SDLC guide:** a release-tag ruleset template (`templates/sdlc/tags-ruleset.json`) and the repository settings every public White Oak AI repository applies (#51).
 - **`issue-workflow`:** renames the chat to `#<n> <issue title>` once it claims an issue (not when running as a delegated worker), so sessions are easy to tell apart (#53).
