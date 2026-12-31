@@ -19,10 +19,14 @@ on:
       next_version:
         description: "Next dev version for develop (e.g. 1.3.0). Blank = bump minor of the released version."
         required: false
+      release_override:
+        description: "Reason to release with open blocker issues (urgent fixes only). Blank = block."
+        required: false
 
 permissions:
   contents: write
   pull-requests: write
+  issues: read
 
 env:
   APP_ID: "${{ vars.ASC_APP_APPLE_ID || secrets.ASC_APP_APPLE_ID }}"
@@ -36,6 +40,14 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Runs before anything touches App Store Connect.
+      - name: Check for Open Bugs and User Reports
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_BLOCKER_LABELS: ${{ vars.RELEASE_BLOCKER_LABELS }}
+          RELEASE_OVERRIDE: ${{ github.event.inputs.release_override }}
+        run: bash ci/check-release-issues.sh
 
       - name: Setup App Store Connect Auth
         run: |
