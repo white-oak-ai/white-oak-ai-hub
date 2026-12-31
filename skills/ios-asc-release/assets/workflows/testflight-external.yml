@@ -32,24 +32,23 @@ jobs:
 
       - name: Install ASC CLI
         run: |
-          which asc || brew install apple/apple/asc || brew install asc-cli
+          which asc || brew install asc
 
-      - name: Set What to Test Info
+      # Sets "What to Test", adds the build to the group and submits it for
+      # TestFlight Beta Review.
+      - name: Distribute to External Testers
+        env:
+          BUILD_NUMBER: ${{ github.event.inputs.build_number }}
+          WHATS_TO_TEST: ${{ github.event.inputs.whats_to_test }}
+          GROUP_NAME: ${{ github.event.inputs.group_name }}
         run: |
-          asc testflight builds set-test-info \
+          asc publish testflight \
             --app "${{ env.APP_ID }}" \
-            --build-number "${{ github.event.inputs.build_number }}" \
-            --whats-new "${{ github.event.inputs.whats_to_test }}"
-
-      - name: Assign Build to External Group
-        run: |
-          asc testflight groups add-build \
-            --group "${{ github.event.inputs.group_name }}" \
-            --app "${{ env.APP_ID }}" \
-            --build-number "${{ github.event.inputs.build_number }}"
-
-      - name: Submit for TestFlight Beta Review
-        run: |
-          asc testflight beta-reviews submit \
-            --app "${{ env.APP_ID }}" \
-            --build-number "${{ github.event.inputs.build_number }}"
+            --build-number "$BUILD_NUMBER" \
+            --platform IOS \
+            --group "$GROUP_NAME" \
+            --test-notes "$WHATS_TO_TEST" \
+            --locale en-US \
+            --wait \
+            --submit \
+            --confirm

@@ -19,6 +19,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 - **`pr-workflow`:** `reviewer-chain.sh` no longer fails on bash 3.2 when the saved fallback list holds only blank entries (#64).
 - **CI:** `scripts/validate.sh` no longer prints a padded line count on macOS (#64).
 - **CI:** the test suite also runs on macOS with bash 3.2 (#64).
+- **`ios-asc-release`:** the workflows, `SKILL.md` and CLI reference used `asc` commands and flags that the current CLI rejects, so uploads, TestFlight distribution and App Store submission failed. **Breaking:** projects scaffolded earlier need the three workflows re-copied (#63).
 
 ### Added
 
