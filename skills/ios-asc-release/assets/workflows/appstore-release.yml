@@ -114,12 +114,17 @@ jobs:
             exit 0
           fi
 
-          LOCALES=$(asc localizations list \
+          LISTINGS=$(asc localizations list \
             --app "${{ env.APP_ID }}" \
             --version "$VERSION" \
             --platform IOS \
             --paginate \
-            --output json | jq -r '.data[] | select((.attributes.whatsNew // "") == "") | .attributes.locale')
+            --output json)
+          if ! jq -e '.data | length > 0' <<< "$LISTINGS" > /dev/null; then
+            echo "Version $VERSION has no localizations. Add its listing in App Store Connect, then re-run." >&2
+            exit 1
+          fi
+          LOCALES=$(jq -r '.data[] | select((.attributes.whatsNew // "") == "") | .attributes.locale' <<< "$LISTINGS")
 
           for LOCALE in $LOCALES; do
             asc localizations update \
