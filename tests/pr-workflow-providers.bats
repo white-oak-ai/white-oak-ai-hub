@@ -527,7 +527,8 @@ az_policies() { cfixture GET "acme/Widgets%20App/_apis/policy/evaluations" "{\"v
   bitbucket
   cfixture GET "$BB/pullrequests/5/comments" '{"values":[
     {"id":2,"parent":{"id":1},"inline":{"path":"a.sh","to":3},"content":{"raw":"orphan"},"user":{"display_name":"Me"},"deleted":false,"links":{"html":{"href":"u2"}}}]}'
-  run timeout 10 "$PW/unresolved-threads.sh" 5
+  # A time limit without `timeout`, which macOS doesn't ship: the alarm survives exec.
+  run perl -e 'alarm shift; exec @ARGV' 10 "$PW/unresolved-threads.sh" 5
   [ "$status" -eq 0 ]
 }
 

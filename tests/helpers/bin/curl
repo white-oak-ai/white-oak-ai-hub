@@ -39,6 +39,9 @@ if [[ "$data" == @* ]]; then
 fi
 
 p="${path%%\?*}"; key="curl_${method}_${p//[^A-Za-z0-9]/_}"
+# A fixture keyed on the full path, query string included, wins over the query-less one.
+fullkey="curl_${method}_${path//[^A-Za-z0-9]/_}"
+[[ "$path" == *\?* && -f "$fixtures/$fullkey.json" ]] && key="$fullkey"
 code=200
 if [[ "$method" == GET && -f "$fixtures/$key.after.json" ]] && grep -qv '^GET ' "$log"; then
   body="$(cat "$fixtures/$key.after.json")"

@@ -74,6 +74,9 @@ mkdir -p "$TARGET_DIR/ci"
 cp "$ASSETS_DIR/setup-signing.sh" "$TARGET_DIR/ci/setup-signing.sh"
 chmod +x "$TARGET_DIR/ci/setup-signing.sh"
 
+cp "$ASSETS_DIR/check-release-issues.sh" "$TARGET_DIR/ci/check-release-issues.sh"
+chmod +x "$TARGET_DIR/ci/check-release-issues.sh"
+
 # 2. Copy and customize ci/ExportOptions.plist
 BUNDLE_ID_VAL="${BUNDLE_ID:-com.yourcompany.myapp}"
 PROFILE_VAL="${PROFILE_NAME:-MyApp AppStore Profile}"
@@ -137,6 +140,10 @@ Next Steps:
 3. Configure these Repository Variables (or Secrets on older Forgejo):
    - ASC_APP_APPLE_ID: ${APP_ID:-"<Your numeric Apple App ID>"}
    - MACOS_RUNNER: macOS runner label (defaults to 'macos-14' if unset; set for Forgejo self-hosted macOS runners)
+
+   - RELEASE_BLOCKER_LABELS: labels that hold an App Store release (defaults to 'bug,user-reported')
+     Create the 'user-reported' label in the repository and use it for reports from users.
+   - RELEASE_OVERRIDE_ACTORS: logins allowed to use release_override (empty means nobody)
 
 4. Commit and push the created files:
    git add ${WORKFLOW_DIRS[*]} ci/

@@ -12,9 +12,20 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`issue-workflow`:** on macOS bash 3.2, `delete-pr-branch.sh` reported "bad substitution" and skipped the check that the PR branch isn't in a fork before deleting. It now checks on every bash, and keeps the branch unless the repository matches (#64).
+- **`quality-audit`:** `detect-stack.sh` and `create-github-issues.sh` run on macOS bash 3.2 (#64).
+- **`pr-workflow`:** `reviewer-chain.sh` no longer fails on bash 3.2 when the saved fallback list holds only blank entries (#64).
+- **CI:** `scripts/validate.sh` no longer prints a padded line count on macOS (#64).
+- **CI:** the test suite also runs on macOS with bash 3.2 (#64).
+- **`ios-asc-release`:** the workflows, `SKILL.md` and CLI reference used `asc` commands and flags that the current CLI rejects, so uploads, TestFlight distribution and App Store submission failed. **Breaking:** projects scaffolded earlier need the three workflows re-copied (#63).
+
 ### Added
 
 - **README:** documents keeping symlinked skills current after `git pull` with a sync script and git hooks (#57).
+- **`ios-asc-release`:** **Breaking** for newly scaffolded or re-copied workflows: the App Store release stops while issues labeled `bug` or `user-reported` are open (new `check-release-issues.sh`, `release_override` input, `RELEASE_BLOCKER_LABELS` and `RELEASE_OVERRIDE_ACTORS` variables). The skill also reviews TestFlight feedback, crashes and App Store reviews before a release (#61).
+- **`issue-workflow`:** deletes the PR's remote branch when it closes an issue out, new `delete-pr-branch.sh` (`close-issue.sh --keep-branch` opts out). It skips forks, the default and base branches, and branches other open PRs use, and does nothing if the repository already deleted it (#59).
 - **SDLC guide:** a release-tag ruleset template (`templates/sdlc/tags-ruleset.json`) and the repository settings every public White Oak AI repository applies (#51).
 - **`issue-workflow`:** renames the chat to `#<n> <issue title>` once it claims an issue (not when running as a delegated worker), so sessions are easy to tell apart (#53).
 - **CI:** `scripts/validate.sh` now fails when a `SKILL.md` is over 500 lines and suggests moving the material into `references/` (#12).

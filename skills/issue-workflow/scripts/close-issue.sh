@@ -2,18 +2,20 @@
 # Close an issue out after its PR merged: comment with the PR and merge commit, remove the
 # in-progress label, and close the issue as completed if the merge didn't already.
 #
-# Usage: close-issue.sh <issue> <pr> [--summary-file <file>]
+# Usage: close-issue.sh <issue> <pr> [--summary-file <file>] [--keep-branch]
 #
-# Refuses (exit 2) unless the PR is merged. Exit 1 on errors.
+# Then deletes the PR's remote branch when that is safe (see delete-pr-branch.sh); pass
+# --keep-branch to leave it. Refuses (exit 2) unless the PR is merged. Exit 1 on errors.
 set -uo pipefail
 source "$(dirname "$0")/_lib.sh"
 
-n="${1:?Usage: close-issue.sh <issue> <pr> [--summary-file <file>]}"
+n="${1:?Usage: close-issue.sh <issue> <pr> [--summary-file <file>] [--keep-branch]}"
 pr="${2:?PR number required}"; shift 2
-summary_file=""
+summary_file=""; keep_branch=0
 while (( $# )); do
   case "$1" in
     --summary-file) summary_file="${2:?--summary-file needs a path}"; shift 2 ;;
+    --keep-branch) keep_branch=1; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
 done
@@ -47,4 +49,10 @@ if [[ "$state" == "open" ]]; then
   echo "closed: #$n (completed)"
 else
   echo "already closed: #$n (the merge closed it)"
+fi
+
+# The work is merged and the issue closed, so the branch has done its job. Cleanup never
+# fails the run: the script reports what it kept or couldn't delete.
+if (( ! keep_branch )); then
+  "$(dirname "$0")/delete-pr-branch.sh" "$pr" || true
 fi

@@ -25,6 +25,9 @@ _key() { local p="${2%%\?*}"; echo "${1}_${p//[^A-Za-z0-9]/_}"; }
 # fixture <METHOD> <path> <json>: what the fake gh answers for that call.
 fixture() { printf '%s\n' "$3" >"$GH_FIXTURES/$(_key "$1" "$2").json"; }
 
+# fixture_full <METHOD> <path?query> <json>: like fixture, but only for that exact query string.
+fixture_full() { printf '%s\n' "$3" >"$GH_FIXTURES/${1}_${2//[^A-Za-z0-9]/_}.json"; }
+
 # fixture_error <METHOD> <path> [exit code]: that call fails.
 fixture_error() { echo "${3:-1}" >"$GH_FIXTURES/$(_key "$1" "$2").exit"; }
 

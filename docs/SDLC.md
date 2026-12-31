@@ -67,7 +67,7 @@ next stage starts.
 | 2 | Pick and claim | [`issue-workflow`](../skills/issue-workflow/SKILL.md) steps 1–4 | The issue passed the readiness check and is assigned, labeled `in-progress` and commented. |
 | 3 | Build | `issue-workflow` step 5 | The change meets the acceptance criteria, tests are added or updated, and the repository's build, test and lint commands pass locally. |
 | 4 | Review and merge | [`pr-workflow`](../skills/pr-workflow/SKILL.md) | The AI reviewer approved, every comment is fixed or answered, required checks are green, and the PR is merged. |
-| 5 | Close out | `issue-workflow` step 7 | The issue is closed with a comment linking the merged PR, and the `in-progress` label is removed. |
+| 5 | Close out | `issue-workflow` step 7 | The issue is closed with a comment linking the merged PR, the `in-progress` label is removed, and the PR's branch is deleted. |
 | 6 | Release | [`docs/RELEASING.md`](RELEASING.md) (pending hub PR #39) for skill and library repos; [`ios-asc-release`](../skills/ios-asc-release/SKILL.md) for iOS apps | A tag `vX.Y.Z` is on the default branch, the CHANGELOG has a dated section for it, and release notes are published. A human approved the tag (rule 9). |
 | 7 | Measure | [`sdlc-kpis`](../skills/sdlc-kpis/SKILL.md), [`quality-audit`](../skills/quality-audit/SKILL.md), [`release-brief`](../skills/release-brief/SKILL.md) | See [KPIs](#kpis). |
 

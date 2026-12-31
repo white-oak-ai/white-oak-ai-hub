@@ -8,7 +8,9 @@
 #   GET repos/acme/widgets/issues/9?per_page=100  ->  GET_repos_acme_widgets_issues_9.json
 # If <key>.exit exists, gh prints an HTTP error and exits with that code instead.
 # With no fixture, reads (GET, graphql) fail like a 404; writes answer "{}".
-# Bodies passed as `-F body=@file` are appended to $GH_LOG.bodies.
+# A fixture for the full path including its query string (see fixture_full in common.bash)
+# is used in preference to the query-less one.
+# Bodies passed as `-F body=@file` or `--input` are appended to $GH_LOG.bodies.
 set -uo pipefail
 
 log="${GH_LOG:?fake gh: GH_LOG is not set}"
@@ -28,6 +30,9 @@ while (( $# )); do
     -q|--jq) jq_expr="$2"; shift 2 ;;
     -f|-F|--field|--raw-field) fields+=("$2"); shift 2 ;;
     -H|--header) shift 2 ;;
+    --input)
+      if [[ "$2" == - ]]; then cat >>"$log.bodies"; else cat "$2" >>"$log.bodies"; fi
+      echo >>"$log.bodies"; shift 2 ;;
     --paginate|--silent|-i|--include) shift ;;
     -*) echo "fake gh: unsupported flag $1" >&2; exit 1 ;;
     *) path="${1#/}"; shift ;;
@@ -43,13 +48,17 @@ if [[ "$path" == "graphql" ]]; then
 else
   echo "$method $path${fields[*]:+ ${fields[*]}}" >>"$log"
 fi
-for f in "${fields[@]}"; do
+# bash 3.2 (macOS) calls an empty array unbound under set -u.
+for f in ${fields[@]+"${fields[@]}"}; do
   if [[ "$f" == *=@* ]]; then
     cat "${f#*=@}" >>"$log.bodies"; echo >>"$log.bodies"
   fi
 done
 
 p="${path%%\?*}"; key="${method}_${p//[^A-Za-z0-9]/_}"
+# A fixture keyed on the full path, query string included, wins over the query-less one.
+fullkey="${method}_${path//[^A-Za-z0-9]/_}"
+if [[ "$path" == *\?* && ( -f "$fixtures/$fullkey.json" || -f "$fixtures/$fullkey.exit" ) ]]; then key="$fullkey"; fi
 if [[ -f "$fixtures/$key.exit" ]]; then
   echo "gh: fake HTTP error for $method $path" >&2
   exit "$(cat "$fixtures/$key.exit")"
