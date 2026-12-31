@@ -12,6 +12,14 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`issue-workflow`:** on macOS bash 3.2, `delete-pr-branch.sh` reported "bad substitution" and skipped the check that the PR branch isn't in a fork before deleting. It now checks on every bash, and keeps the branch unless the repository matches (#64).
+- **`quality-audit`:** `detect-stack.sh` and `create-github-issues.sh` run on macOS bash 3.2 (#64).
+- **`pr-workflow`:** `reviewer-chain.sh` no longer fails on bash 3.2 when the saved fallback list holds only blank entries (#64).
+- **CI:** `scripts/validate.sh` no longer prints a padded line count on macOS (#64).
+- **CI:** the test suite also runs on macOS with bash 3.2 (#64).
+
 ### Added
 
 - **`ios-asc-release`:** **Breaking** for newly scaffolded or re-copied workflows: the App Store release stops while issues labeled `bug` or `user-reported` are open (new `check-release-issues.sh`, `release_override` input, `RELEASE_BLOCKER_LABELS` and `RELEASE_OVERRIDE_ACTORS` variables). The skill also reviews TestFlight feedback, crashes and App Store reviews before a release (#61).

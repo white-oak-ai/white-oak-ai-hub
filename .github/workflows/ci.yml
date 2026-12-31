@@ -56,6 +56,27 @@ jobs:
           GITHUB_TOKEN: ""
         run: bats --print-output-on-failure tests/
 
+  tests-bash32:
+    # The same suite on macOS's own /bin/bash 3.2, which consumers of these skills use.
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bats
+        run: brew install bats-core
+
+      - name: Run bats on bash 3.2
+        env:
+          GH_TOKEN: ""
+          GITHUB_TOKEN: ""
+        run: |
+          mkdir "$RUNNER_TEMP/bash32"
+          ln -s /bin/bash "$RUNNER_TEMP/bash32/bash"
+          export PATH="$RUNNER_TEMP/bash32:$PATH"
+          bash --version | grep 'version 3\.2'
+          bats --print-output-on-failure tests/
+
   secrets:
     # Scan the commits this PR (or push) adds for API keys and tokens. Findings fail the
     # job. Allow false positives in .gitleaks.toml or .gitleaksignore.

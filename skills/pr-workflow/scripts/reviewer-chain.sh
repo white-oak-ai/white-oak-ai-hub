@@ -22,7 +22,7 @@ fallbacks=()
 while IFS= read -r line; do [[ -n "$line" ]] && fallbacks+=("$line"); done < <("$dir/reviewer-config.sh" get-fallbacks)
 
 seen=" "
-for r in $primary "${fallbacks[@]}" self; do
+for r in $primary ${fallbacks[@]+"${fallbacks[@]}"} self; do
   [[ -z "$r" || "$seen" == *" $r "* ]] && continue
   seen+="$r "
   case "$r" in
