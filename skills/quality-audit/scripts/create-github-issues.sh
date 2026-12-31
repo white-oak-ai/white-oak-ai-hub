@@ -54,20 +54,12 @@ ensure_label() { # ensure_label <name> <color> <description>
   gh api -X POST "repos/$repo/labels" -f name="$name" -f color="$color" -f description="$desc" >/dev/null 2>&1 || true
 }
 
-declare -A seen_labels=()
 prep_labels() { # prep_labels <category> <priority>
   local cat="$1" pri="$2" plabel
-  if [[ -z "${seen_labels[base]:-}" ]]; then
-    ensure_label "$QA_LABEL" "0e8a16" "Quality improvement found by an audit"; seen_labels[base]=1
-  fi
-  if [[ -z "${seen_labels[c:$cat]:-}" ]]; then
-    ensure_label "$QA_LABEL/$cat" "c5def5" "Quality audit: $cat"; seen_labels["c:$cat"]=1
-  fi
+  ensure_label "$QA_LABEL" "0e8a16" "Quality improvement found by an audit"
+  ensure_label "$QA_LABEL/$cat" "c5def5" "Quality audit: $cat"
   case "$pri" in P1) plabel="priority: high" ;; P2) plabel="priority: medium" ;; *) plabel="priority: low" ;; esac
-  if [[ -z "${seen_labels[p:$plabel]:-}" ]]; then
-    case "$pri" in P1) ensure_label "$plabel" "b60205" "Fix soon" ;; P2) ensure_label "$plabel" "fbca04" "Plan it" ;; *) ensure_label "$plabel" "0e8a16" "Nice to have" ;; esac
-    seen_labels["p:$plabel"]=1
-  fi
+  case "$pri" in P1) ensure_label "$plabel" "b60205" "Fix soon" ;; P2) ensure_label "$plabel" "fbca04" "Plan it" ;; *) ensure_label "$plabel" "0e8a16" "Nice to have" ;; esac
   echo "$plabel"
 }
 

@@ -32,7 +32,7 @@ for dir in "$root"/skills/*/; do
   if [[ -z "$desc" ]]; then echo "✗ $folder: missing description"; fail=1; fi
   if (( ${#desc} > 1024 )); then echo "✗ $folder: description over 1024 chars"; fail=1; fi
 
-  lines="$(wc -l <"$file")"
+  lines=$(( $(wc -l <"$file") ))  # BSD wc pads with spaces
   if (( lines > max_lines )); then
     echo "✗ $folder: SKILL.md is $lines lines (limit $max_lines); move long material into references/ and link to it"
     fail=1

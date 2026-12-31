@@ -219,6 +219,14 @@ branch_setup() {
   assert_called "DELETE $REPO/git/refs/heads/fix/9%23a%25b"
 }
 
+@test "branch: matches the repository name regardless of case" {
+  branch_setup
+  fixture GET "$REPO/pulls/12" "${merged_branch_pr/acme\/widgets/Acme\/Widgets}"
+  run "$IW/delete-pr-branch.sh" 12
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"deleted branch"* ]]
+}
+
 @test "branch: keeps a branch that lives in a fork" {
   branch_setup
   fixture GET "$REPO/pulls/12" "${merged_branch_pr/acme\/widgets/someone\/widgets}"

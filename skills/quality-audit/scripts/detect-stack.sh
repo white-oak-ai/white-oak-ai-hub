@@ -41,13 +41,17 @@ MANIFESTS="$(manifest_text)"
 mentions() { grep -Eiq "$1" <<<"$MANIFESTS"; }
 
 # --- accumulate named lists -------------------------------------------------------------
-declare -A L=()
+# One variable per list, L_<list>: macOS bash 3.2 has no associative arrays.
+unset "${!L_@}"
 add() { # add <list> <item>
-  case ",${L[$1]:-}," in *",$2,"*) return ;; esac
-  L[$1]="${L[$1]:+${L[$1]},}$2"
+  local var="L_${1//-/_}" cur
+  cur="${!var:-}"
+  case ",$cur," in *",$2,"*) return ;; esac
+  printf -v "$var" '%s' "${cur:+$cur,}$2"
 }
 arr() { # arr <list> -> JSON array
-  if [[ -z "${L[$1]:-}" ]]; then echo '[]'; else tr ',' '\n' <<<"${L[$1]}" | jq -R . | jq -sc .; fi
+  local var="L_${1//-/_}"
+  if [[ -z "${!var:-}" ]]; then echo '[]'; else tr ',' '\n' <<<"${!var}" | jq -R . | jq -sc .; fi
 }
 bool() { if "$@"; then echo true; else echo false; fi; }
 

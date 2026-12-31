@@ -35,7 +35,13 @@ base_ref="$(jq -r '.base.ref // ""' <<<"$pr_json")"
 skip() { echo "kept branch ${head_ref:+\`$head_ref\`}: $1"; exit 0; }
 
 [[ -n "$head_ref" ]] || skip "PR #$pr doesn't record a head branch."
-[[ "${head_repo,,}" == "${owner_repo,,}" ]] \
+# GitHub names ignore case. Deny unless the match succeeds, so that an error here keeps the
+# branch. (macOS bash 3.2 has no ${var,,}.)
+same_repo=no
+shopt -s nocasematch
+[[ "$head_repo" == "$owner_repo" ]] && same_repo=yes
+shopt -u nocasematch
+[[ "$same_repo" == yes ]] \
   || skip "it lives in ${head_repo:-a deleted fork}, not in $owner_repo."
 [[ "$head_ref" != "$base_ref" ]] || skip "it is the PR's base branch."
 
