@@ -12,6 +12,10 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`ios-asc-release`:** the workflows, `SKILL.md` and CLI reference used `asc` commands and flags that the current CLI rejects, so uploads, TestFlight distribution and App Store submission failed. **Breaking:** projects scaffolded earlier need the three workflows re-copied (#63).
+
 ### Added
 
 - **`ios-asc-release`:** **Breaking** for newly scaffolded or re-copied workflows: the App Store release stops while issues labeled `bug` or `user-reported` are open (new `check-release-issues.sh`, `release_override` input, `RELEASE_BLOCKER_LABELS` and `RELEASE_OVERRIDE_ACTORS` variables). The skill also reviews TestFlight feedback, crashes and App Store reviews before a release (#61).

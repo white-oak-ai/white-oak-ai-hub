@@ -60,7 +60,7 @@ jobs:
 
       - name: Install ASC CLI
         run: |
-          which asc || brew install apple/apple/asc || brew install asc-cli
+          which asc || brew install asc
 
       - name: Resolve Version and Build Number
         id: vars
@@ -73,7 +73,15 @@ jobs:
             VERSION=${GITHUB_REF#refs/tags/v}
             echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
             # Fetch latest valid build for this version from ASC
-            LATEST_BUILD=$(asc builds list --app "${{ env.APP_ID }}" --limit 1 --json | jq -r '.[0].attributes.version')
+            LATEST_BUILD=$(asc builds list \
+              --app "${{ env.APP_ID }}" \
+              --version "$VERSION" \
+              --platform IOS \
+              --processing-state VALID \
+              --exclude-expired \
+              --sort -uploadedDate \
+              --limit 1 \
+              --output json | jq -er '.data[0].attributes.version')
             echo "BUILD=$LATEST_BUILD" >> $GITHUB_OUTPUT
             echo "NOTES=Bug fixes and performance enhancements." >> $GITHUB_OUTPUT
           fi
@@ -83,34 +91,48 @@ jobs:
           asc versions create \
             --app "${{ env.APP_ID }}" \
             --version "${{ steps.vars.outputs.VERSION }}" \
-            --platform IOS || echo "Version already exists in App Store Connect."
+            --platform IOS \
+            --if-exists skip
 
+      # Updates the en-US listing only. Apps with more locales need one call per
+      # locale, and an app's first version has no What's New field.
       - name: Set Release Notes
         run: |
-          asc versions set-release-notes \
+          asc localizations update \
             --app "${{ env.APP_ID }}" \
             --version "${{ steps.vars.outputs.VERSION }}" \
-            --text "${{ steps.vars.outputs.NOTES }}"
+            --platform IOS \
+            --locale en-US \
+            --whats-new "${{ steps.vars.outputs.NOTES }}"
 
       - name: Attach Build to App Store Version
         run: |
           asc versions attach-build \
             --app "${{ env.APP_ID }}" \
             --version "${{ steps.vars.outputs.VERSION }}" \
-            --build-number "${{ steps.vars.outputs.BUILD }}"
+            --platform IOS \
+            --build-number "${{ steps.vars.outputs.BUILD }}" \
+            --wait
 
+      # Created INACTIVE: Apple starts the rollout when the version is released.
       - name: Configure 7-Day Phased Release
         run: |
-          asc versions set-phased-release \
+          VERSION_ID=$(asc versions list \
             --app "${{ env.APP_ID }}" \
             --version "${{ steps.vars.outputs.VERSION }}" \
-            --state ACTIVE
+            --platform IOS \
+            --output json | jq -er '.data[0].id')
+          asc versions phased-release create --version-id "$VERSION_ID" ||
+            asc versions phased-release view --version-id "$VERSION_ID" --output json | jq -e '.data.id'
 
       - name: Submit for App Store Review
         run: |
-          asc versions submit-for-review \
+          asc review submit \
             --app "${{ env.APP_ID }}" \
-            --version "${{ steps.vars.outputs.VERSION }}"
+            --version "${{ steps.vars.outputs.VERSION }}" \
+            --platform IOS \
+            --build-number "${{ steps.vars.outputs.BUILD }}" \
+            --confirm
 
       - name: Tag Release Commit & Create Release
         env:
