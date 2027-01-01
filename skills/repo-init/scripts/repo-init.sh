@@ -144,13 +144,16 @@ pr_checks() {
 scans_secrets() { grep -Eiq 'gitleaks|trufflehog' "$1"; }
 
 # project_ci: pull request workflows that could build and test the project, so not the AI
-# review or one whose only job is a secret scan. It can't tell a build from, say, a labeler.
+# review or one whose only job is named as a secret scan (a build job can also scan). It can't tell a build from, say, a labeler.
 project_ci() {
-  local f
+  local f jobs
   while IFS= read -r f; do
     case "$f" in ''|*/ai-review.y*ml) continue ;; esac
     on_pull_request "$f" || continue
-    if scans_secrets "$f" && (( $(job_names "$f" all | wc -l) < 2 )); then continue; fi
+    if scans_secrets "$f"; then
+      jobs="$(job_names "$f" all)"
+      if (( $(wc -l <<<"$jobs") < 2 )) && grep -Eiq 'gitleaks|trufflehog|secret|scan' <<<"$(basename "$f") $jobs"; then continue; fi
+    fi
     echo "$f"
   done <<<"$(workflows)"
 }

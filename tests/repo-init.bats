@@ -95,6 +95,16 @@ fill_in() {  # finish what an agent would: real facts and real CI commands
   [ -f "$WF/ci.yml" ]   # a secret scan on its own isn't the project's CI
 }
 
+@test "repo-init apply: one job that builds and scans counts as project CI" {
+  pr_workflow_file "$WF/build.yml" build
+  echo '      - run: gitleaks git .' >>"$WF/build.yml"
+  run "$RI" apply
+  [ "$status" -eq 0 ]
+  [ ! -e "$WF/ci.yml" ]
+  [ ! -e "$WF/secrets.yml" ]
+  [[ "$output" == *"edit     pull request CI"*"build.yml"* ]]
+}
+
 @test "repo-init apply: a second run changes nothing when skills are symlinked" {
   mkdir -p .agents/skills
   ln -s .agents .claude
