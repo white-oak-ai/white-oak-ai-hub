@@ -12,6 +12,7 @@
 #   --repo <dir>             Repository to set up (default: current directory)
 #   --hub <dir>              Checkout of white-oak-ai-hub (default: the one this script is in)
 #   --skills <a,b>           Hub skills to install (default: feature-to-issues,issue-workflow,pr-workflow)
+#   --add-ci                 apply: add ci.yml even though other pull request workflows exist
 #   --default-branch <name>  Default: what origin/HEAD points at, else main
 #
 # apply never changes a file that exists, except .gitignore, which it only appends to.
@@ -28,6 +29,7 @@ HUB=""
 CHECKS=""
 BRANCH=""
 FORCE=false
+ADD_CI=false
 
 die() { echo "Error: $*" >&2; exit 2; }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; }
@@ -41,6 +43,7 @@ esac
 while (( $# )); do
   case "$1" in
     --force) FORCE=true; shift; continue ;;
+    --add-ci) ADD_CI=true; shift; continue ;;
     --repo|--hub|--skills|--checks|--default-branch) (( $# > 1 )) || die "$1 needs a value" ;;
     *) die "unknown option: $1" ;;
   esac
@@ -97,11 +100,17 @@ on_pull_request() {
   ' "$1" | grep -Eq '(^|[^A-Za-z_])pull_request([^A-Za-z_]|$)'
 }
 
-# job_names <file>: the check name of each job: its `name:`, or its id without one.
+# job_names <file> [all]: the check name each job reports: its `name:`, or its id without
+# one. Leaves out jobs that never report under a fixed name: a matrix reports "tests (20)",
+# a reusable workflow "call / inner", and a name can hold an expression. `all` keeps them.
 job_names() {
-  awk '
+  awk -v all="${2:-}" '
     function indent(s) { match(s, /^ */); return RLENGTH }
-    function flush() { if (job != "") print (label != "" ? label : job); job = ""; label = "" }
+    function flush() {
+      if (label == "") label = job
+      if (job != "" && (all != "" || (!varies && index(label, "${{") == 0))) print label
+      job = ""; label = ""; varies = 0; key = ""
+    }
     /^[[:space:]]*(#|$)/ { next }
     /^jobs:/ { inside = 1; next }
     /^[^[:space:]]/ { flush(); inside = 0 }
@@ -111,7 +120,10 @@ job_names() {
       if (!outer) outer = i
       if (i == outer) { flush(); job = $0; gsub(/^ +|["\047]|:.*$/, "", job); inner = 0; next }
       if (!inner) inner = i
-      if (i == inner && $0 ~ /^ +name:/) {
+      if (i == inner) { key = $0; gsub(/^ +|:.*$/, "", key) }
+      if (i == inner && key == "uses") varies = 1
+      if (key == "strategy" && $0 ~ /matrix/) varies = 1
+      if (i == inner && key == "name") {
         label = $0; sub(/^ +name:[[:space:]]*/, "", label); sub(/[[:space:]]+#.*$/, "", label)
         gsub(/^["\047]|["\047]$/, "", label)
       }
@@ -129,12 +141,17 @@ pr_checks() {
   done <<<"$(workflows)"
 }
 
-# project_ci: pull request workflows that aren't the secret scan or the AI review.
+scans_secrets() { grep -Eiq 'gitleaks|trufflehog' "$1"; }
+
+# project_ci: pull request workflows that could build and test the project, so not the AI
+# review or one whose only job is a secret scan. It can't tell a build from, say, a labeler.
 project_ci() {
   local f
   while IFS= read -r f; do
-    case "$f" in ''|*/ai-review.y*ml|*/secrets.y*ml) continue ;; esac
-    if on_pull_request "$f"; then echo "$f"; fi
+    case "$f" in ''|*/ai-review.y*ml) continue ;; esac
+    on_pull_request "$f" || continue
+    if scans_secrets "$f" && (( $(job_names "$f" all | wc -l) < 2 )); then continue; fi
+    echo "$f"
   done <<<"$(workflows)"
 }
 
@@ -142,7 +159,7 @@ has_secret_scan() {
   local f
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
-    if on_pull_request "$f" && grep -Eiq 'gitleaks|trufflehog' "$f"; then return 0; fi
+    if on_pull_request "$f" && scans_secrets "$f"; then return 0; fi
   done <<<"$(workflows)"
   return 1
 }
@@ -198,6 +215,24 @@ check_skills() {
   done
 }
 
+# The checks the committed ruleset requires, one per line.
+required_checks() {
+  jq -r '.rules[]? | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' \
+    .github/rulesets/main.json 2>/dev/null || echo '(unreadable JSON)'
+}
+
+# True if the ruleset requires a job from one of the files on stdin. Someone naming a job in
+# `rulesets --checks` is what confirms that the workflow really builds or tests the project.
+ci_is_required() {
+  local f need
+  [[ -f .github/rulesets/main.json ]] || return 1
+  need="$(required_checks)"
+  while IFS= read -r f; do
+    if job_names "$f" | grep -Fxq -f <(printf '%s\n' "$need"); then return 0; fi
+  done
+  return 1
+}
+
 check_ci() {
   local ci f todo=""
   ci="$(project_ci)"
@@ -206,7 +241,8 @@ check_ci() {
       if grep -qF "$TODO_MARK" "$f"; then todo="$f"; fi
     done <<<"$ci"
     if [[ -n "$todo" ]]; then report edit "$todo" "replace the $TODO_MARK steps with real commands"
-    else report ok "pull request CI" "$(tr '\n' ' ' <<<"$ci")"; fi
+    elif ci_is_required <<<"$ci"; then report ok "pull request CI" "$(tr '\n' ' ' <<<"$ci")"
+    else report edit "pull request CI" "confirm this builds and tests the project, then require its jobs with rulesets; if it doesn't, use apply --add-ci: $(tr '\n' ' ' <<<"$ci")"; fi
   elif [[ -f .github/workflows/ci.yml ]]; then
     report edit .github/workflows/ci.yml "exists but doesn't run on pull_request"
   else
@@ -241,7 +277,9 @@ check_misc() {
 }
 
 local_config_ignored() {
-  git check-ignore -q config/environment.local.yaml && git check-ignore -q .claude/skills/pr-workflow/config/environment.local.yaml
+  # Skills can hold this file at any depth. Probe a path that doesn't exist: git refuses to
+  # answer for one behind a symlink, which .claude or a skill folder can be.
+  git check-ignore -q .repo-init-probe/config/environment.local.yaml
 }
 
 check_rulesets() {
@@ -250,7 +288,7 @@ check_rulesets() {
     known="$(pr_checks)"
     while IFS= read -r need; do
       [[ -z "$need" ]] || grep -Fxq -- "$need" <<<"$known" || bad="$bad '$need'"
-    done <<<"$(jq -r '.rules[]? | select(.type == "required_status_checks") | .parameters.required_status_checks[].context' "$f" 2>/dev/null || echo '(unreadable JSON)')"
+    done <<<"$(required_checks)"
     if [[ -n "$bad" ]]; then report edit "$f" "requires checks no pull request job reports:$bad; every merge would block"
     else report ok "$f" "required checks match the CI jobs"; fi
   fi
@@ -343,7 +381,7 @@ run_apply() {
   put .gemini/settings.json <"$t/.gemini/settings.json"
   for s in $SKILL_LIST; do install_skill "$s"; done
 
-  if [[ -n "$(project_ci)" ]]; then echo "kept     existing pull request CI"
+  if ! $ADD_CI && [[ -n "$(project_ci)" ]]; then echo "kept     existing pull request CI"
   else sed "s#DEFAULT_BRANCH#$BRANCH#" "$skill_dir/assets/workflows/ci.yml" | put .github/workflows/ci.yml; fi
   if has_secret_scan; then echo "kept     existing secret scan"
   else put .github/workflows/secrets.yml <<<"$secrets"; fi

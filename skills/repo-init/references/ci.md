@@ -13,8 +13,10 @@
 - Don't put `paths:` or `branches:` filters on the `pull_request` trigger of a required
   job. When the filter skips the workflow, the check never reports and the PR can't merge.
 - With a matrix, GitHub reports one check per combination (`tests (20)`), so the ruleset
-  can't name the job. Add a final job that `needs` the matrix and fails unless it
-  succeeded, and require that one.
+  can't name the job. A job that calls a reusable workflow has the same problem
+  (`call / build`). Add a final job with `if: always()` that `needs` it and fails unless
+  its result is `success`, and require that one. Without `if: always()`, a failed matrix
+  skips the final job, and GitHub counts a skipped check as passing.
 - Keep `permissions: contents: read`.
 
 ## Common stacks

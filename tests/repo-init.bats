@@ -92,6 +92,72 @@ fill_in() {  # finish what an agent would: real facts and real CI commands
   run "$RI" apply
   [ "$status" -eq 0 ]
   [ ! -e "$WF/secrets.yml" ]
+  [ -f "$WF/ci.yml" ]   # a secret scan on its own isn't the project's CI
+}
+
+@test "repo-init apply: a second run changes nothing when skills are symlinked" {
+  mkdir -p .agents/skills
+  ln -s .agents .claude
+  "$RI" apply
+  before="$(snapshot)"
+  run "$RI" apply
+  [ "$status" -eq 0 ]
+  [ "$before" = "$(snapshot)" ]
+  [[ "$output" == *"ok       .gitignore"* ]]
+}
+
+@test "repo-init check: other pull request workflows need confirming until a ruleset requires them" {
+  pr_workflow_file "$WF/label.yml" label
+  "$RI" apply
+  run "$RI" check
+  [[ "$output" == *"edit     pull request CI"*"label.yml"* ]]
+  "$RI" rulesets --checks secrets
+  run "$RI" check
+  [[ "$output" == *"edit     pull request CI"* ]]
+  "$RI" rulesets --checks label,secrets --force
+  run "$RI" check
+  [[ "$output" == *"ok       pull request CI"* ]]
+}
+
+@test "repo-init apply --add-ci: adds CI next to an unrelated pull request workflow" {
+  pr_workflow_file "$WF/label.yml" label
+  run "$RI" apply --add-ci
+  [ "$status" -eq 0 ]
+  [ -f "$WF/ci.yml" ]
+}
+
+@test "repo-init rulesets: refuses matrix, reusable and expression-named jobs, accepts the final job" {
+  mkdir -p "$WF"
+  cat >"$WF/build.yml" <<'YAML'
+on: [pull_request]
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+  call:
+    uses: ./.github/workflows/inner.yml
+  named:
+    name: Build ${{ github.ref }}
+    runs-on: ubuntu-latest
+  done:
+    needs: [tests, call]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+YAML
+  for job in tests call named; do
+    run "$RI" rulesets --checks "$job"
+    [ "$status" -eq 2 ]
+  done
+  [ ! -e .github/rulesets ]
+  run "$RI" rulesets --checks done
+  [ "$status" -eq 0 ]
 }
 
 @test "repo-init: scaffolded CI fails until its placeholders are replaced, and check says so" {

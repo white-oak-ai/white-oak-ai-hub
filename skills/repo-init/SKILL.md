@@ -70,8 +70,9 @@ each `edit` line:
   without losing any rule, then leave `@./AGENTS.md` in `CLAUDE.md`. Anything that only
   applies to Claude can stay below that line.
 - **CI:** read `<skill-dir>/references/ci.md` and replace the `repo-init:todo` steps. If
-  the repository already had pull request CI, the script added none. Extend the existing
-  workflow only where it has gaps.
+  the repository already had a pull request workflow, the script added none and asks you to
+  confirm that it builds and tests the project. If it does, extend it only where it has
+  gaps. If it doesn't (a labeler, for example), run `<script> apply --add-ci`.
 - **Published repositories:** add `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, `.claude`,
   `.gemini`, `.github` and `.gitignore` to the ignore mechanism from step 1, then confirm
   with a local build or dry run that none of them are served.
@@ -88,7 +89,8 @@ Once the CI jobs are final, name the ones every PR must pass:
 ```
 
 It refuses a name that no pull request job reports, because requiring one would block
-every merge. Rerun it with `--force` if the jobs change.
+every merge. That includes matrix and reusable-workflow jobs, which report under other
+names; `references/ci.md` has the fix. Rerun it with `--force` if the jobs change.
 
 ## 5. Verify and ship
 
@@ -114,7 +116,12 @@ them), and give the rest in this order, with links to the repository's settings 
    If CI creates release tags (iOS), the tag ruleset also needs the GitHub Actions bypass
    described in the SDLC guide.
 4. Turn on **Automatically delete head branches**.
-5. Public repository only: the public-repository settings in the SDLC guide.
+5. On each computer that runs the skills, only if the repository doesn't use GitHub Issues
+   and the default labels and branch names: run
+   `mkdir -p .claude/skills/<skill>/config && .claude/skills/<skill>/scripts/setup-environment.sh --init`
+   for each installed skill.
+   It writes a git-ignored file, so it can't be part of the PR.
+6. Public repository only: the public-repository settings in the SDLC guide.
 
 ## 7. Report back
 
