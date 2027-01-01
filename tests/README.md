@@ -2,7 +2,8 @@
 
 A [bats](https://bats-core.readthedocs.io/) suite for the skill scripts that write to
 GitHub (claiming, releasing and closing issues, and waiting for checks and merging PRs),
-for release-brief's read-only scripts, which must never write, and for ios-asc-release's release check.
+for release-brief's read-only scripts, which must never write, for ios-asc-release's release check,
+and for repo-init, which must never overwrite a file.
 It runs in CI with no GitHub token, on Linux and again on macOS with `/bin/bash` 3.2, so keep
 the scripts and test helpers free of bash 4 syntax (`${var,,}`, `declare -A`, `mapfile`). Bash 3.2 also ignores a failed `[[ ]]` that isn't the
 last command of a test, so the Linux run is the one that catches those.

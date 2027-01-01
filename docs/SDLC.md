@@ -82,6 +82,7 @@ Which skill to use for a request:
 
 | The human asks to... | Use |
 |---|---|
+| set up a repository for agents, or check its setup | `repo-init` |
 | plan a feature, break it into tickets | `feature-to-issues` |
 | work an issue, pick the next issue | `issue-workflow` |
 | finish an epic or a parent issue | `resolve-parent-issue` |
@@ -212,8 +213,10 @@ Other cadences:
 
 ## Starter checklist for a new repository
 
-An agent setting up a new repository works through this list, opens one issue for it,
-and reports which items need the human (marked **human**).
+Run [`repo-init`](../skills/repo-init/SKILL.md) to work through this list, in a new
+repository or one that is adopting this guide. It adds what is missing without overwriting
+anything, opens one issue for the setup, and reports which items need the human (marked
+**human**). Its `check` command shows where a repository stands.
 
 - [ ] `AGENTS.md` from `templates/agents-template/AGENTS.md`, filled in (build, test and
       lint commands, code map, invariants), and `CLAUDE.md` with `@./AGENTS.md`.
