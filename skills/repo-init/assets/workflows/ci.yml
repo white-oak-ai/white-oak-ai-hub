@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [DEFAULT_BRANCH]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # repo-init:todo Set up the toolchain, then build and lint. Fails until replaced.
+      - name: Build and lint
+        run: |
+          echo "::error::Replace this step with the project's build and lint commands."
+          exit 1
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      # repo-init:todo Set up the toolchain, then run the tests offline. Fails until replaced.
+      - name: Test
+        run: |
+          echo "::error::Replace this step with the project's test command."
+          exit 1

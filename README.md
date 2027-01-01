@@ -143,6 +143,7 @@ a zip with `SKILL.md` at its root isn't recognized as a skill.
 | `pr-workflow` | `git`, `jq`, `curl`, `python3`, and a sign-in for your git host: `gh` signed in (`gh auth login`) for GitHub, `GITLAB_TOKEN` for GitLab, `BITBUCKET_TOKEN` (or `BITBUCKET_EMAIL` + `BITBUCKET_API_TOKEN`) for Bitbucket Cloud, `AZURE_DEVOPS_EXT_PAT` for Azure DevOps. Plus whichever reviewer you pick: nothing extra for Claude; the `codex` CLI for Codex; the `gemini` CLI for Gemini; `gh` v2.88+ and Copilot code review on your plan for Copilot (GitHub only) | Claude Code, which can reach your repo and its host |
 | `issue-workflow` | `git`, `gh` signed in (`gh auth login`) with permission to label, assign and close issues, `jq`, and the `pr-workflow` skill installed alongside it (plus that skill's needs) | Claude Code, which can reach your repo and GitHub |
 | `quality-audit` | `git`, `jq`. To file GitHub issues: `gh` signed in with permission to create issues and labels. For Jira, Linear, Asana, ClickUp, GitLab, Azure Boards, Notion or Trello: that tool's connector enabled in Claude. With neither, it exports `tasks.md` and an import-ready `tasks.csv` | Claude Code, which can read your repo and run its tests |
+| `repo-init` | `git`, `jq`, `gh` signed in, and a checkout of this hub, which it finds by itself when symlinked | Claude Code, which can edit your repo and run its commands |
 | `release-brief` | `git`, `jq`, `gh` signed in with read access to the app's repo. Optional: a mail connector, to confirm store review dates; the Claude Docs tool, to write the brief as a Claude Doc (otherwise Markdown) | Claude Code, or any Claude surface that can run the scripts and reach GitHub |
 | `sdlc-kpis` | `git`, `jq`. For full data: `gh` signed in (read access to PRs, issues, deployments). Without it, falls back to local git history and covers three of the six KPIs | Claude Code, which can run the scripts and read your repo |
 
@@ -260,6 +261,7 @@ white-oak-ai-hub/
 
 | Skill | What it does |
 |---|---|
+| [`repo-init`](skills/repo-init/SKILL.md) | Sets up a new or existing repository for agentic development: audits it against the SDLC starter checklist, adds only what is missing (agent instructions, hub skills, CI, secret scan, AI review, changelog, rulesets), and lists the settings only a human can change. |
 | [`pr-workflow`](skills/pr-workflow/SKILL.md) | Opens a PR, has an independent senior-engineer reviewer (Claude, Codex, Gemini or Copilot, chosen once and remembered) review it, fixes the comments, re-reviews (max 3 rounds), then merges once every comment is addressed and CI passes. |
 | [`quality-audit`](skills/quality-audit/SKILL.md) | Audits a codebase for missing tests (unit, integration, UI, e2e), weak tooling and config for its languages and environment, then files each gap as an evidence-backed ticket in your tracker (GitHub, Jira, Linear, Asana, ClickUp and more, or a CSV export). |
 | [`feature-to-issues`](skills/feature-to-issues/SKILL.md) | Designs a feature and files implementation issues grouped under a parent issue or epic. |
