@@ -265,6 +265,7 @@ init_setup() {
     [[ -n "${input_bp:-}" ]] && branch_pattern="$input_bp"
   fi
 
+  mkdir -p "$(dirname "$dest")"   # a packaged or installed skill has no config/ folder
   cat > "$dest" <<EOF
 # ==============================================================================
 # White Oak AI Hub - Local Environment Configuration (git-ignored)

@@ -14,6 +14,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 
 ### Fixed
 
+- **All skills:** `setup-environment.sh --init` works from a packaged or installed skill. It failed because the skill has no `config/` folder (#69).
 - **`issue-workflow`:** on macOS bash 3.2, `delete-pr-branch.sh` reported "bad substitution" and skipped the check that the PR branch isn't in a fork before deleting. It now checks on every bash, and keeps the branch unless the repository matches (#64).
 - **`quality-audit`:** `detect-stack.sh` and `create-github-issues.sh` run on macOS bash 3.2 (#64).
 - **`pr-workflow`:** `reviewer-chain.sh` no longer fails on bash 3.2 when the saved fallback list holds only blank entries (#64).
