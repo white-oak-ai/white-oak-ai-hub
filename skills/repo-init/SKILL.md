@@ -84,7 +84,7 @@ each `edit` line:
 
   Then serve the site locally and request each one. For files that don't exist, create a
   dummy first, never overwrite a real one, and delete the dummies afterwards. Each must
-  return a 404.
+  return a 404 or the site's fallback page, never the file's content.
 
 Never make a job pass without checking anything. If the project has no tests, remove the
 `tests` job and report the gap.

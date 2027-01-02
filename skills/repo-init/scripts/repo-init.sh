@@ -277,25 +277,28 @@ check_misc() {
 
   if local_config_ignored; then report ok .gitignore "ignores environment.local.yaml"
   else report missing .gitignore "environment.local.yaml isn't ignored; run apply"; fi
-  if secret_files_ignored; then report ok .gitignore "ignores local secret files (.env, .dev.vars)"
+  if env_ignored && dev_vars_ignored; then report ok .gitignore "ignores local secret files (.env, .dev.vars)"
   else report missing .gitignore "local secret files (.env, .dev.vars) aren't all ignored; run apply"; fi
   # Not an open item: some frameworks commit a .env of defaults on purpose.
-  committed="$(git ls-files | grep -E '(^|/)(\.env|\.env\.local|\.dev\.vars)$' | tr '\n' ' ' || true)"
+  committed="$(git -c core.quotePath=false ls-files | grep -E '(^|/)\.(env|dev\.vars)(\.[^/]*)?$' \
+    | grep -Ev '\.(example|sample|template)$' | tr '\n' ' ' || true)"
   if [[ -n "$committed" ]]; then report ok "committed env files" "confirm they hold no secrets: $committed"; fi
 }
 
 # ignored <name>: true if the repository's own rules ignore a file of that name at any
 # depth. Probes a path that doesn't exist, because git refuses to answer for one behind a
-# symlink, which .claude or a skill folder can be. Skips the user's global ignore file,
-# which doesn't protect anyone else.
-ignored() { git -c core.excludesFile=/dev/null check-ignore -q ".repo-init-probe/$1"; }
+# symlink, which .claude or a skill folder can be. Rules in the user's global ignore file or
+# .git/info/exclude don't count: they don't protect anyone else.
+ignored() {
+  local path=".repo-init-probe/$1" rule
+  git -c core.excludesFile=/dev/null check-ignore -q "$path" || return 1   # -v alone also matches negations
+  rule="$(git -c core.excludesFile=/dev/null check-ignore -v "$path")"
+  [[ "${rule%%:*}" != *info/exclude ]]
+}
 
 local_config_ignored() { ignored config/environment.local.yaml; }
-
-secret_files_ignored() {
-  local f
-  for f in .env .env.local .dev.vars .dev.vars.local; do ignored "$f" || return 1; done
-}
+env_ignored() { ignored .env && ignored .env.local; }
+dev_vars_ignored() { ignored .dev.vars && ignored .dev.vars.local; }
 
 check_rulesets() {
   local f=.github/rulesets/main.json known need bad=""
@@ -410,9 +413,12 @@ run_apply() {
   if ! local_config_ignored; then
     append_ignore '# Local skill configuration (setup-environment.sh)' 'environment.local.yaml'
   fi
-  if ! secret_files_ignored; then
-    append_ignore '# Local secret files' .env '.env.*' '!.env.example' '!.env.sample' '!.env.template' \
-      .dev.vars '.dev.vars.*' '!.dev.vars.example'
+  # Separate blocks: a second .env.* would override a project's own exceptions.
+  if ! env_ignored; then
+    append_ignore '# Local secret files' .env '.env.*' '!.env.example' '!.env.sample' '!.env.template'
+  fi
+  if ! dev_vars_ignored; then
+    append_ignore '# Local secret files (Cloudflare)' .dev.vars '.dev.vars.*' '!.dev.vars.example'
   fi
 }
 

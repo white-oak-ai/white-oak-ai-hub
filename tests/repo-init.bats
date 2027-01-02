@@ -228,6 +228,21 @@ YAML
   [ "$(grep -c 'dev.vars' .gitignore)" -eq 1 ]
 }
 
+@test "repo-init apply: adding the .dev.vars rules keeps a project's own .env exceptions" {
+  printf '%s\n' '.env' '.env.*' '!.env.test' >.gitignore
+  "$RI" apply
+  git check-ignore -q .dev.vars
+  run git check-ignore -q .env.test
+  [ "$status" -eq 1 ]
+}
+
+@test "repo-init check: rules only in .git/info/exclude don't count" {
+  printf '%s\n' '.env*' '.dev.vars*' 'environment.local.yaml' >.git/info/exclude
+  run "$RI" check
+  [[ "$output" == *"missing  .gitignore"*"environment.local.yaml"* ]] || return 1
+  [[ "$output" == *"missing  .gitignore"*"secret files"* ]]
+}
+
 @test "repo-init check: someone's own global ignore file doesn't count" {
   printf '%s\n' '.env*' '.dev.vars*' 'environment.local.yaml' >"$BATS_TEST_TMPDIR/global"
   git config core.excludesFile "$BATS_TEST_TMPDIR/global"
@@ -238,12 +253,14 @@ YAML
 
 @test "repo-init check: asks to confirm env files that are already committed" {
   "$RI" apply
-  mkdir api
-  echo x >api/.env
-  echo x >.env.example
-  git add -f api/.env .env.example
+  mkdir api café
+  for f in api/.env café/.env .env.production .dev.vars.staging .env.example; do echo x >"$f"; done
+  git add -f api/.env café/.env .env.production .dev.vars.staging .env.example
   run "$RI" check
-  [[ "$output" == *"ok       committed env files"*"no secrets: api/.env"* ]] || return 1
+  [[ "$output" == *"ok       committed env files"*"no secrets: "* ]] || return 1
+  for f in api/.env café/.env .env.production .dev.vars.staging; do
+    [[ "$output" == *"$f"* ]] || { echo "$f isn't listed"; return 1; }
+  done
   [[ "$output" != *".env.example"* ]]
 }
 
