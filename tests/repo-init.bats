@@ -207,6 +207,18 @@ YAML
   [ -z "$(find .claude -name '*.local.*' -o -name .gitkeep -o -name '.repo-init*')" ]
 }
 
+@test "repo-init apply: an installed skill can write and then check its local config" {
+  "$RI" apply
+  setup_env=.claude/skills/pr-workflow/scripts/setup-environment.sh
+  run "$setup_env" --init --yes
+  [ "$status" -eq 0 ]
+  grep -q 'default_repo: "acme/widgets"' .claude/skills/pr-workflow/config/environment.local.yaml
+  # --check needs PyYAML, which macOS runners don't have.
+  python3 -c 'import yaml' 2>/dev/null || skip "PyYAML isn't installed"
+  run "$setup_env" --check
+  [ "$status" -eq 0 ]
+}
+
 @test "repo-init apply: without pr-workflow there is no AI review workflow" {
   run "$RI" apply --skills feature-to-issues
   [ "$status" -eq 0 ]

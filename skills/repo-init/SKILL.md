@@ -118,8 +118,7 @@ them), and give the rest in this order, with links to the repository's settings 
 4. Turn on **Automatically delete head branches**.
 5. On each computer that runs the skills, only if the repository doesn't use GitHub Issues
    and the default labels and branch names: run
-   `mkdir -p .claude/skills/<skill>/config && .claude/skills/<skill>/scripts/setup-environment.sh --init`
-   for each installed skill.
+   `.claude/skills/<skill>/scripts/setup-environment.sh --init` for each installed skill.
    It writes a git-ignored file, so it can't be part of the PR.
 6. Public repository only: the public-repository settings in the SDLC guide.
 
