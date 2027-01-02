@@ -39,9 +39,10 @@ commit_checks() {
   } | jq -s .
 }
 
-# failed_checks / pending_checks <commit_checks JSON>: one check per line.
+# failed_checks / pending_checks <commit_checks JSON>: one check per line. A check without a
+# name still gets a line, so callers can test for an empty list.
 failed_checks() { jq -r '.[] | select(.result | IN("ok", "pending") | not) | "\(.name): \(.result)"' <<<"$1"; }
-pending_checks() { jq -r '.[] | select(.result == "pending") | .name' <<<"$1"; }
+pending_checks() { jq -r '.[] | select(.result == "pending") | if (.name // "") == "" then "(unnamed check)" else .name end' <<<"$1"; }
 
 # --- Which git host -------------------------------------------------------------------
 #

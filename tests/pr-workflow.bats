@@ -235,6 +235,13 @@ statuses() { fixture GET "$REPO/commits/$SHA/status" "{\"statuses\":$1}"; }
   [ "$status" -eq 2 ]
 }
 
+@test "checks: a running check without a name is never reported as passed" {
+  checks '[{"name":"","status":"in_progress","conclusion":null}]'
+  statuses '[]'
+  run "$PW/wait-for-checks.sh" 5 --sha "$SHA" --timeout 0
+  [ "$status" -eq 2 ]
+}
+
 @test "checks: exits 2, never 0, when the checks API can't be read" {
   fixture_error GET "$REPO/commits/$SHA/check-runs"
   statuses '[]'

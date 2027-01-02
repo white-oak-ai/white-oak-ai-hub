@@ -12,7 +12,7 @@
 #   - has unresolved review threads (including ones pushed back for a human to decide),
 #     or the thread list couldn't be read in full
 #   - has a reviewer whose latest review is "Request changes"
-#   - isn't "clean" on GitHub: conflicts, out of date, failing checks, or blocked by
+#   - isn't "clean" on GitHub: conflicts, out of date, failing or running checks, or blocked by
 #     branch protection such as a required human approval
 # It never bypasses branch protection.
 #
