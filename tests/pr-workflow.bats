@@ -25,6 +25,9 @@ no_threads() {
   fixture POST graphql '{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}'
 }
 
+checks() { fixture GET "$REPO/commits/$SHA/check-runs" "{\"check_runs\":$1}"; }
+statuses() { fixture GET "$REPO/commits/$SHA/status" "{\"statuses\":$1}"; }
+
 # --- merge-pr.sh ------------------------------------------------------------------
 
 @test "merge: merges a clean, approved PR at the approved commit" {
@@ -136,6 +139,41 @@ no_threads() {
   assert_no_writes
 }
 
+@test "merge: unstable with a check still running says to wait, not that it failed" {
+  pr '{"mergeable_state":"unstable"}'
+  checks '[{"name":"tests","status":"completed","conclusion":"success"},{"name":"review","status":"in_progress","conclusion":null}]'
+  statuses '[{"context":"ext-ci","state":"pending"}]'
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"fail"* ]] || return 1
+  [[ "$output" == *"still running: review, ext-ci. Wait with wait-for-checks.sh"* ]] || return 1
+  assert_no_writes
+}
+
+@test "merge: unstable with a failed check names it" {
+  pr '{"mergeable_state":"unstable"}'
+  checks '[{"name":"tests","status":"completed","conclusion":"failure"},{"name":"review","status":"in_progress","conclusion":null}]'
+  statuses '[{"context":"ext-ci","state":"error"}]'
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"checks failed: tests: failure, ext-ci: error."* ]] || return 1
+  assert_no_writes
+}
+
+@test "merge: unstable still refuses when the checks have just passed or can't be read" {
+  pr '{"mergeable_state":"unstable"}'
+  checks '[{"name":"tests","status":"completed","conclusion":"success"}]'
+  statuses '[]'
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"none is failing or running now"* ]] || return 1
+  fixture_error GET "$REPO/commits/$SHA/check-runs"
+  run "$PW/merge-pr.sh" 5 --sha "$SHA"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"couldn't be read"* ]] || return 1
+  assert_no_writes
+}
+
 @test "merge: reports GitHub rejecting the merge" {
   fixture_error PUT "$REPO/pulls/5/merge"
   run "$PW/merge-pr.sh" 5 --sha "$SHA"
@@ -164,9 +202,6 @@ no_threads() {
 }
 
 # --- wait-for-checks.sh -----------------------------------------------------------
-
-checks() { fixture GET "$REPO/commits/$SHA/check-runs" "{\"check_runs\":$1}"; }
-statuses() { fixture GET "$REPO/commits/$SHA/status" "{\"statuses\":$1}"; }
 
 @test "checks: exits 0 when every check passed" {
   checks '[{"name":"lint","status":"completed","conclusion":"success"},{"name":"docs","status":"completed","conclusion":"skipped"}]'

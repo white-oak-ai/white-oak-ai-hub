@@ -22,6 +22,27 @@ pr_head_sha() {
   gh api "repos/$(repo_slug)/pulls/$1" --jq .head.sha
 }
 
+# A commit's checks as a JSON list of {name, result}, where result is "ok", "pending" or
+# the failing conclusion. Combines check runs and commit statuses. Fails if GitHub couldn't
+# be read, so callers never mistake that for "no checks".
+commit_checks() {
+  local repo="$1" sha="$2" runs statuses
+  runs="$(gh api --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" \
+    --jq '.check_runs[] | {name, status, conclusion}' 2>/dev/null)" || return 1
+  statuses="$(gh api --paginate "repos/$repo/commits/$sha/status?per_page=100" \
+    --jq '.statuses[] | {name: .context, state}' 2>/dev/null)" || return 1
+  { jq -c '{name, result: (if .status != "completed" then "pending"
+                           elif (.conclusion | IN("success", "neutral", "skipped")) then "ok"
+                           else "\(.conclusion)" end)}' <<<"$runs" \
+      && jq -c '{name, result: (if .state == "failure" or .state == "error" then .state
+                                elif .state == "pending" then "pending" else "ok" end)}' <<<"$statuses"
+  } | jq -s .
+}
+
+# failed_checks / pending_checks <commit_checks JSON>: one check per line.
+failed_checks() { jq -r '.[] | select(.result | IN("ok", "pending") | not) | "\(.name): \(.result)"' <<<"$1"; }
+pending_checks() { jq -r '.[] | select(.result == "pending") | .name' <<<"$1"; }
+
 # --- Which git host -------------------------------------------------------------------
 #
 # The scripts keep one interface on every host. GitHub runs the code in each script;

@@ -315,7 +315,7 @@ push, build-validation policies, and pipeline runs of the commit.
 
 The script checks everything again right before merging. It refuses if the PR head
 isn't `<reviewed-sha>`, or if the PR has unresolved threads (or more than it can read),
-a "Request changes" review, conflicts, failing checks, is out of date, is blocked by
+a "Request changes" review, conflicts, failing or running checks, is out of date, is blocked by
 branch protection (such as a required human approval), or targets a branch other than
 the default one. It never bypasses branch protection, and it tells the host to merge
 exactly `<reviewed-sha>`, so code pushed after approval is never merged unreviewed. It uses a merge commit when the repo
