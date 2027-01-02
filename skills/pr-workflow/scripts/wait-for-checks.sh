@@ -49,34 +49,22 @@ api_trouble=""
 echo "Waiting for checks on PR #$pr at ${sha:0:7} (up to $timeout_min min)..."
 while :; do
   now=$(date +%s)
-  ok=true
-  runs="$(gh api --paginate "repos/$repo/commits/$sha/check-runs?per_page=100" \
-           --jq '.check_runs[] | {name, status, conclusion}' 2>/dev/null)" || ok=false
-  statuses="$(gh api --paginate "repos/$repo/commits/$sha/status?per_page=100" \
-               --jq '.statuses[] | {name: .context, state}' 2>/dev/null)" || ok=false
-
-  if ! $ok; then
+  if ! checks="$(commit_checks "$repo" "$sha")"; then
     api_trouble="GitHub's checks API couldn't be read"
   else
     api_trouble=""
-    runs="$(jq -s '.' <<<"$runs")"; statuses="$(jq -s '.' <<<"$statuses")"
-    total=$(( $(jq length <<<"$runs") + $(jq length <<<"$statuses") ))
+    total="$(jq length <<<"$checks")"
 
     if (( total > 0 )); then
-      failed="$(jq -r --argjson st "$statuses" '
-        ([.[] | select(.status == "completed" and
-           (.conclusion | IN("success", "neutral", "skipped") | not)) | "\(.name): \(.conclusion)"]
-         + [$st[] | select(.state == "failure" or .state == "error") | "\(.name): \(.state)"])
-        | .[]' <<<"$runs")"
+      failed="$(failed_checks "$checks")"
       if [[ -n "$failed" ]]; then
         echo "Checks failed:"
         while IFS= read -r line; do echo "  - $line"; done <<<"$failed"
         exit 1
       fi
-      pending="$(jq --argjson st "$statuses" \
-        '([.[] | select(.status != "completed")] + [$st[] | select(.state == "pending")]) | length' <<<"$runs")"
+      pending="$(pending_checks "$checks")"
       # Don't report success before the grace period: slower CI may not have registered.
-      if (( pending == 0 && now >= grace_until )); then
+      if [[ -z "$pending" ]] && (( now >= grace_until )); then
         echo "All $total check(s) passed."
         exit 0
       fi

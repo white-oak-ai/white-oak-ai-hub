@@ -12,7 +12,7 @@
 #   - has unresolved review threads (including ones pushed back for a human to decide),
 #     or the thread list couldn't be read in full
 #   - has a reviewer whose latest review is "Request changes"
-#   - isn't "clean" on GitHub: conflicts, out of date, failing checks, or blocked by
+#   - isn't "clean" on GitHub: conflicts, out of date, failing or running checks, or blocked by
 #     branch protection such as a required human approval
 # It never bypasses branch protection.
 #
@@ -81,12 +81,24 @@ blocking="$(jq -r '
   || refuse "couldn't evaluate the PR's reviews."
 [[ -z "$blocking" ]] || refuse "changes were requested by: $blocking."
 
+# GitHub reports "unstable" both for a failed check and for one that is still running.
+unstable_reason() {
+  local checks list nl=$'\n'
+  checks="$(commit_checks "$repo" "$head_sha")" \
+    || { echo "some checks are failing or still running, and GitHub's checks API couldn't be read."; return; }
+  list="$(failed_checks "$checks")"
+  if [[ -n "$list" ]]; then echo "checks failed: ${list//$nl/, }."; return; fi
+  list="$(pending_checks "$checks")"
+  if [[ -n "$list" ]]; then echo "checks are still running: ${list//$nl/, }. Wait with wait-for-checks.sh, then try again."; return; fi
+  echo "GitHub reported unfinished or failed checks, but none is failing or running now. Try again."
+}
+
 case "$state" in
   clean|has_hooks) ;;
   blocked)  refuse "branch protection is blocking it (for example, a required human approval or check)." ;;
   dirty)    refuse "it has merge conflicts." ;;
   behind)   refuse "it's behind '$base'; update the branch first." ;;
-  unstable) refuse "some checks are failing." ;;
+  unstable) refuse "$(unstable_reason)" ;;
   *)        refuse "GitHub reports merge state '$state'." ;;
 esac
 
