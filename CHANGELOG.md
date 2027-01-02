@@ -26,6 +26,7 @@ Entries marked **Breaking** need action from repositories that use the skill.
 ### Added
 
 - **`repo-init`:** new skill that sets up a new or existing repository for agentic development. It audits the repository against the SDLC starter checklist, adds only what is missing, and lists the settings a human has to change (#67).
+- **`repo-init`:** keeps local secret files (`.env`, `.dev.vars`) out of git, asks to confirm any that are already committed, and lists the local files a published repository must not serve (#70).
 - **README:** documents keeping symlinked skills current after `git pull` with a sync script and git hooks (#57).
 - **`ios-asc-release`:** **Breaking** for newly scaffolded or re-copied workflows: the App Store release stops while issues labeled `bug` or `user-reported` are open (new `check-release-issues.sh`, `release_override` input, `RELEASE_BLOCKER_LABELS` and `RELEASE_OVERRIDE_ACTORS` variables). The skill also reviews TestFlight feedback, crashes and App Store reviews before a release (#61).
 - **`issue-workflow`:** deletes the PR's remote branch when it closes an issue out, new `delete-pr-branch.sh` (`close-issue.sh --keep-branch` opts out). It skips forks, the default and base branches, and branches other open PRs use, and does nothing if the repository already deleted it (#59).

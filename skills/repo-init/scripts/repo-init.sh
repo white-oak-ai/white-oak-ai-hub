@@ -269,7 +269,7 @@ check_ai_review() {
 changelog() { find . -maxdepth 1 -iname 'changelog*' | sed 's#^\./##' | sort | head -n 1; }
 
 check_misc() {
-  local log
+  local log committed
   log="$(changelog)"
   if [[ -z "$log" ]]; then report missing CHANGELOG.md "run apply"
   elif grep -Eiq '^##[[:space:]]+\[?unreleased' "$log"; then report ok "$log" "has an Unreleased section"
@@ -277,12 +277,24 @@ check_misc() {
 
   if local_config_ignored; then report ok .gitignore "ignores environment.local.yaml"
   else report missing .gitignore "environment.local.yaml isn't ignored; run apply"; fi
+  if secret_files_ignored; then report ok .gitignore "ignores local secret files (.env, .dev.vars)"
+  else report missing .gitignore "local secret files (.env, .dev.vars) aren't all ignored; run apply"; fi
+  # Not an open item: some frameworks commit a .env of defaults on purpose.
+  committed="$(git ls-files | grep -E '(^|/)(\.env|\.env\.local|\.dev\.vars)$' | tr '\n' ' ' || true)"
+  if [[ -n "$committed" ]]; then report ok "committed env files" "confirm they hold no secrets: $committed"; fi
 }
 
-local_config_ignored() {
-  # Skills can hold this file at any depth. Probe a path that doesn't exist: git refuses to
-  # answer for one behind a symlink, which .claude or a skill folder can be.
-  git check-ignore -q .repo-init-probe/config/environment.local.yaml
+# ignored <name>: true if the repository's own rules ignore a file of that name at any
+# depth. Probes a path that doesn't exist, because git refuses to answer for one behind a
+# symlink, which .claude or a skill folder can be. Skips the user's global ignore file,
+# which doesn't protect anyone else.
+ignored() { git -c core.excludesFile=/dev/null check-ignore -q ".repo-init-probe/$1"; }
+
+local_config_ignored() { ignored config/environment.local.yaml; }
+
+secret_files_ignored() {
+  local f
+  for f in .env .env.local .dev.vars .dev.vars.local; do ignored "$f" || return 1; done
 }
 
 check_rulesets() {
@@ -396,10 +408,18 @@ run_apply() {
   else put CHANGELOG.md <"$skill_dir/assets/CHANGELOG.md"; fi
 
   if ! local_config_ignored; then
-    if [[ -s .gitignore && -n "$(tail -c 1 .gitignore)" ]]; then echo >>.gitignore; fi
-    printf '%s\n' '# Local skill configuration (setup-environment.sh)' 'environment.local.yaml' >>.gitignore
-    echo "appended .gitignore"
+    append_ignore '# Local skill configuration (setup-environment.sh)' 'environment.local.yaml'
   fi
+  if ! secret_files_ignored; then
+    append_ignore '# Local secret files' .env '.env.*' '!.env.example' '!.env.sample' '!.env.template' \
+      .dev.vars '.dev.vars.*' '!.dev.vars.example'
+  fi
+}
+
+append_ignore() {  # append_ignore <line>...
+  if [[ -s .gitignore && -n "$(tail -c 1 .gitignore)" ]]; then echo >>.gitignore; fi
+  printf '%s\n' "$@" >>.gitignore
+  echo "appended .gitignore ($1)"
 }
 
 # --- rulesets --------------------------------------------------------------------------

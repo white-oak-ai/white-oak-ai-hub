@@ -73,9 +73,18 @@ each `edit` line:
   the repository already had a pull request workflow, the script added none and asks you to
   confirm that it builds and tests the project. If it does, extend it only where it has
   gaps. If it doesn't (a labeler, for example), run `<script> apply --add-ci`.
-- **Published repositories:** add `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, `.claude`,
-  `.gemini`, `.github` and `.gitignore` to the ignore mechanism from step 1, then confirm
-  with a local build or dry run that none of them are served.
+- **Committed env files:** if `check` lists any, confirm they hold no secrets. If one does,
+  stop and tell the user: the secret has to be replaced, not just removed from git.
+- **Published repositories:** add these to the ignore mechanism from step 1:
+  - the added files: `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`, `.claude`, `.gemini`,
+    `.github` and `.gitignore`
+  - local secrets and state, which a deploy from someone's computer would upload even
+    though git ignores them: `.env*`, `.dev.vars*`, `environment.local.yaml`, and tool
+    folders such as `.wrangler`
+
+  Then serve the site locally and request each one. For files that don't exist, create a
+  dummy first, never overwrite a real one, and delete the dummies afterwards. Each must
+  return a 404.
 
 Never make a job pass without checking anything. If the project has no tests, remove the
 `tests` job and report the gap.
