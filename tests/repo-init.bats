@@ -207,6 +207,63 @@ YAML
   [ -z "$(find .claude -name '*.local.*' -o -name .gitkeep -o -name '.repo-init*')" ]
 }
 
+@test "repo-init: keeps local secret files out of git, and example files in it" {
+  run "$RI" check
+  [[ "$output" == *"missing  .gitignore"*"secret files"* ]] || return 1
+  "$RI" apply
+  for f in .env .env.local api/.env .dev.vars .dev.vars.staging; do
+    git check-ignore -q "$f" || { echo "$f isn't ignored"; return 1; }
+  done
+  for f in .env.example api/.env.sample .env.template .dev.vars.example; do
+    if git check-ignore -q "$f"; then echo "$f is ignored"; return 1; fi
+  done
+  run "$RI" check
+  [[ "$output" == *"ok       .gitignore"*"secret files"* ]]
+}
+
+@test "repo-init apply: a repo that already ignores its secret files gets no second rule" {
+  printf '%s\n' '.env' '.env*.local' '.dev.vars*' >.gitignore
+  "$RI" apply
+  [ "$(grep -c 'env' .gitignore)" -eq 4 ]   # the two above, plus the environment.local.yaml rule
+  [ "$(grep -c 'dev.vars' .gitignore)" -eq 1 ]
+}
+
+@test "repo-init apply: adding the .dev.vars rules keeps a project's own .env exceptions" {
+  printf '%s\n' '.env' '.env.*' '!.env.test' >.gitignore
+  "$RI" apply
+  git check-ignore -q .dev.vars
+  run git check-ignore -q .env.test
+  [ "$status" -eq 1 ]
+}
+
+@test "repo-init check: rules only in .git/info/exclude don't count" {
+  printf '%s\n' '.env*' '.dev.vars*' 'environment.local.yaml' >.git/info/exclude
+  run "$RI" check
+  [[ "$output" == *"missing  .gitignore"*"environment.local.yaml"* ]] || return 1
+  [[ "$output" == *"missing  .gitignore"*"secret files"* ]]
+}
+
+@test "repo-init check: someone's own global ignore file doesn't count" {
+  printf '%s\n' '.env*' '.dev.vars*' 'environment.local.yaml' >"$BATS_TEST_TMPDIR/global"
+  git config core.excludesFile "$BATS_TEST_TMPDIR/global"
+  run "$RI" check
+  [[ "$output" == *"missing  .gitignore"*"environment.local.yaml"* ]] || return 1
+  [[ "$output" == *"missing  .gitignore"*"secret files"* ]]
+}
+
+@test "repo-init check: asks to confirm env files that are already committed" {
+  "$RI" apply
+  mkdir api café
+  for f in api/.env café/.env .env.production .dev.vars.staging .env.example; do echo x >"$f"; done
+  git add -f api/.env café/.env .env.production .dev.vars.staging .env.example
+  run "$RI" check
+  [[ "$output" == *"ok       committed env files"*"no secrets: "* ]] || return 1
+  for f in api/.env café/.env .env.production .dev.vars.staging; do
+    [[ "$output" == *"$f"* ]] || { echo "$f isn't listed"; return 1; }
+  done
+  [[ "$output" != *".env.example"* ]]
+}
+
 @test "repo-init apply: an installed skill can write and then check its local config" {
   "$RI" apply
   setup_env=.claude/skills/pr-workflow/scripts/setup-environment.sh
